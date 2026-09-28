@@ -4,19 +4,34 @@
 // `extra` marks non-essential spending (Guardado x Extras, budget cuts).
 // Health and pharmacy are essentials, never extras.
 
-export function defaultCats() {
-  return [
-    // fixed (the monthly bills)
-    ['Moradia', 'fixo', 'home'], ['Contas da casa', 'fixo', 'bolt'], ['Internet e celular', 'fixo', 'wifi'],
-    ['Assinaturas', 'fixo', 'play'], ['Academia e aulas', 'fixo', 'dumbbell'], ['Plano de saúde', 'fixo', 'pulse'],
-    ['Cursos', 'fixo', 'book'], ['Outros fixos', 'fixo', 'receipt'],
-    // variable (day to day)
-    ['Mercado', 'variavel', 'cart'], ['Delivery', 'variavel', 'bag', true], ['Restaurantes', 'variavel', 'fork', true],
-    ['Café e lanches', 'variavel', 'coffee', true], ['Apps e compras online', 'variavel', 'phone', true],
-    ['Transporte', 'variavel', 'car'], ['Saúde e farmácia', 'variavel', 'pill'], ['Beleza e cuidados', 'variavel', 'sparkle', true],
-    ['Roupas', 'variavel', 'shirt', true], ['Lazer', 'variavel', 'ticket', true], ['Viagens', 'variavel', 'plane', true],
-    ['Presentes', 'variavel', 'gift'], ['Casa', 'variavel', 'sofa'], ['Outros', 'variavel', 'dots'],
-  ].map(([nome, grupo, icone, extra], i) => ({ kind: 'cat', nome, grupo, icone, ordem: i + 1, extra: !!extra }));
+// Groups with subcategories: spending goes to the subcategory; reports
+// show the group total and the detail underneath.
+export const GRUPOS = [
+  ['Alimentação', 'fork', [['Delivery', 'bag', true], ['Mercado', 'cart'], ['Mercadinhos', 'bag', true], ['Restaurantes', 'fork', true]]],
+  ['Transporte', 'car', [['Combustível', 'fuel'], ['Transporte público', 'bus'], ['Carros de aplicativo', 'car']]],
+];
+
+export function defaultCats(newId) {
+  const out = [];
+  let ordem = 0;
+  const add = (nome, grupo, icone, extra = false, pai = null) => {
+    const c = { kind: 'cat', id: newId(), nome, grupo, icone, ordem: ++ordem, extra: !!extra };
+    if (pai) c.pai = pai;
+    out.push(c);
+    return c;
+  };
+  // fixed (the monthly bills)
+  for (const [nome, icone] of [['Moradia', 'home'], ['Contas da casa', 'bolt'], ['Internet e celular', 'wifi'], ['Assinaturas', 'play'],
+    ['Academia e aulas', 'dumbbell'], ['Plano de saúde', 'pulse'], ['Cursos', 'book'], ['Outros fixos', 'receipt']]) add(nome, 'fixo', icone);
+  // variable (day to day), with the two groups first
+  for (const [nome, icone, filhos] of GRUPOS) {
+    const g = add(nome, 'variavel', icone);
+    for (const [n, i, extra] of filhos) add(n, 'variavel', i, extra, g.id);
+  }
+  for (const [nome, icone, extra] of [['Café e lanches', 'coffee', true], ['Apps e compras online', 'phone', true], ['Saúde e farmácia', 'pill'],
+    ['Beleza e cuidados', 'sparkle', true], ['Roupas', 'shirt', true], ['Lazer', 'ticket', true], ['Viagens', 'plane', true],
+    ['Presentes', 'gift'], ['Casa', 'sofa'], ['Outros', 'dots']]) add(nome, 'variavel', icone, extra);
+  return out;
 }
 
 export const DEFAULT_PAGTOS = () => [

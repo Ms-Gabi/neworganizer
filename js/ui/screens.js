@@ -138,7 +138,7 @@ export function inicio(ctx) {
        <div class="small ink2" style="margin-top:4px">${money(Math.abs(c.diff))} ${c.diff > 0 ? 'more' : 'less'} than ${esc(per.sub)}</div>`
     : `<div class="small ink2">${r.dias} ${r.dias === 1 ? 'day' : 'days'} · ${money(r.porDia)} a day</div>`;
 
-  const sl = slices(r.porCat, cm, { outros: 'Other' });
+  const sl = slices(C.porGrupo(r.porCat, cm), cm, { outros: 'Other' });
   const metas = (ix.meta || []).filter(m => !m.arquivada);
   const top = metas.map(m => ({ m, p: C.metaProgresso(ix, m, mes) })).sort((a, b) => b.p.pct - a.p.pct).slice(0, 2);
   const cob = C.coberturaBase(ix, mes, hoje);
@@ -250,7 +250,7 @@ export function lancamentos(ctx) {
   if (f === 'todos' || f === 'guardado') {
     items.push(...C.lancsDoMes(ix, mes).filter(l => l.tipo === 'invest' || l.tipo === 'aporte').map(l => ({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, obs: l.obs, metaId: l.metaId, tipo: l.tipo, voluntario: l.voluntario, sinal: 0 })));
   }
-  if (catF) items = items.filter(i => i.catId === catF);
+  if (catF) items = items.filter(i => i.catId === catF || cm.get(i.catId)?.pai === catF);
   items.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   const byDay = new Map();
   for (const i of items) { if (!byDay.has(i.data)) byDay.set(i.data, []); byDay.get(i.data).push(i); }
@@ -380,6 +380,12 @@ export function insights(ix, hoje = today()) {
   const pior = varia.filter(v => v.pct > 0 && v.diff >= 5000).sort((a, b) => b.diff - a.diff)[0];
   if (melhor) out.push({ art: 'lampada', html: `Você está gastando ${esc(fmtPct(-melhor.pct))} menos em ${esc(cm.get(melhor.catId).nome)} este mês. Continue assim!` });
   if (pior) out.push({ art: 'grafico', html: `${esc(cm.get(pior.catId).nome)} subiu ${money(pior.diff)} em relação aos mesmos dias do mês passado.` });
+  const mercadinho = [...cm.values()].find(c => chaveDe(c.nome) === 'mercadinhos');
+  if (mercadinho) {
+    const itens = C.gastosEntre(ix, addDays(hoje, -29), hoje).filter(i => i.catId === mercadinho.id && i.valor > 0);
+    const total = itens.reduce((acc, i) => acc + i.valor, 0);
+    if (itens.length >= 3) out.push({ art: 'hamburguer', html: `${itens.length} idas ao mercadinho em 30 dias, ${money(total)}. Mercadinho costuma ser mais caro: uma lista para o mercado do mês ajuda a cortar essas idas.` });
+  }
   const a = C.assinaturas(ix, mes);
   if (a.totalMensal > 0) out.push({ art: 'cartao', html: `Suas assinaturas somam ${money(a.totalMensal)} por mês, <b>${money(a.totalAnual)}</b> por ano.${a.detectadas.length ? ` ${a.detectadas.length} ${a.detectadas.length === 1 ? 'parece nova' : 'parecem novas'}.` : ''}` });
   const cob = C.coberturaBase(ix, mes, hoje);
@@ -563,10 +569,15 @@ export function diagnosticoScreen(ctx) {
 
       <div class="card">
         <div class="card-title"><h3>Por categoria</h3></div>
-        <div class="list">${[...r.porCat.entries()].sort((x, y) => y[1] - x[1]).map(([catId, v], i) => `<button class="catrow" data-act="vercat" data-id="${catId || ''}">
+        <div class="list">${[...C.porGrupo(r.porCat, cm).entries()].sort((x, y) => y[1] - x[1]).map(([catId, v], i) => {
+          const subs = [...r.porCat.entries()].filter(([k]) => k && cm.get(k)?.pai === catId).sort((x, y) => y[1] - x[1]);
+          return `<button class="catrow" data-act="vercat" data-id="${catId || ''}">
           ${catIcon(cm.get(catId))}<div class="name"><span>${esc(cm.get(catId)?.nome || 'Sem categoria')}</span>${cm.get(catId)?.extra ? '<span class="tag">extra</span>' : ''}</div>
           <div class="val">${money(v)} <span class="muted">${pct(p(v))}</span></div>
-          <div class="bar"><i style="width:${w(v)}%;background:${PALETA[i % PALETA.length]}"></i></div></button>`).join('') || '<div class="small muted">Nada neste período.</div>'}</div>
+          <div class="bar"><i style="width:${w(v)}%;background:${PALETA[i % PALETA.length]}"></i></div></button>
+          ${subs.map(([k, sv]) => `<button class="catrow sub" data-act="vercat" data-id="${k}"><span></span><div class="name"><span>${esc(cm.get(k).nome)}</span>${cm.get(k).extra ? '<span class="tag">extra</span>' : ''}</div>
+            <div class="val">${money(sv)} <span class="muted">${pct(v ? Math.round((sv * TOTAL_BPS) / v) : 0)}</span></div></button>`).join('')}`;
+        }).join('') || '<div class="small muted">Nada neste período.</div>'}</div>
       </div>
 
       ${sugestao}
@@ -742,17 +753,24 @@ export function fixosScreen(ctx) {
 
 // ================================================================ Categorias
 
+const ordemComSubs = (cats) => {
+  const ids = new Set(cats.map(c => c.id));
+  const out = [];
+  for (const c of cats.filter(c => !c.pai || !ids.has(c.pai))) { out.push(c); out.push(...cats.filter(x => x.pai === c.id)); }
+  return out;
+};
+
 export function categoriasScreen() {
   const ix = D.ix();
   const bloco = (grupo, titulo) => `<div class="card">
     <div class="card-title"><h3>${titulo}</h3></div>
-    <div class="list">${C.catsOf(ix, grupo).map(c => `<button class="item" data-act="editcat" data-id="${c.id}">
+    <div class="list">${ordemComSubs(C.catsOf(ix, grupo)).map(c => `<button class="item ${c.pai ? 'sub' : ''}" data-act="editcat" data-id="${c.id}">
       <div class="icirc sm ${tone(c.id)}">${catIcon(c)}</div>
       <div class="grow"><div class="t">${esc(c.nome)} ${c.extra ? '<span class="tag">extra</span>' : ''} ${c.arquivada ? '<span class="tag warn">arquivada</span>' : ''}</div></div>${icon('right', 'chev')}</button>`).join('')}</div>
   </div>`;
   const html = `${topbar('Categorias', { right: `<button class="icon-btn" data-act="novacat" aria-label="Nova categoria">${icon('plus')}</button>` })}
     <div class="stack">
-      <p class="small ink2" style="margin:0">"Extra" é o que não é essencial (delivery, roupas, lazer). Saúde e farmácia nunca são extras.</p>
+      <p class="small ink2" style="margin:0">"Extra" é o que não é essencial (delivery, roupas, lazer). Saúde e farmácia nunca são extras. Grupos (como Alimentação e Transporte) somam as subcategorias nos relatórios.</p>
       ${bloco('variavel', 'Do dia a dia')}
       ${bloco('fixo', 'Contas fixas')}
     </div>`;

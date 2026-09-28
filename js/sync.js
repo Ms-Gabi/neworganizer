@@ -103,8 +103,8 @@ export function tabelas(ix, hoje) {
   const mes0 = monthOf(hoje);
 
   const lanc = [];
-  for (const l of (ix.lanc || []).filter(l => !l.pendente)) lanc.push([l.data, TIPO[l.tipo] || l.tipo, l.obs || '', cm.get(l.catId)?.nome || nome(l.metaId), l.valor, nome(l.pagto), '']);
-  for (const p of ix.parc || []) for (const x of C.parcelasAtivas(p)) lanc.push([x.dia, 'Parcela', p.obs || '', cm.get(p.catId)?.nome || '', x.valor, nome(p.pagto), `${x.i}/${x.n}`]);
+  for (const l of (ix.lanc || []).filter(l => !l.pendente)) lanc.push([l.data, TIPO[l.tipo] || l.tipo, l.obs || '', C.nomeCat(cm, l.catId) || nome(l.metaId), l.valor, nome(l.pagto), '']);
+  for (const p of ix.parc || []) for (const x of C.parcelasAtivas(p)) lanc.push([x.dia, 'Parcela', p.obs || '', C.nomeCat(cm, p.catId), x.valor, nome(p.pagto), `${x.i}/${x.n}`]);
   lanc.sort((a, b) => (a[0] < b[0] ? 1 : -1));
 
   const entradas = (ix.renda || []).slice().sort((a, b) => (a.data < b.data ? 1 : -1))

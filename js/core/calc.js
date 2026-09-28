@@ -50,6 +50,29 @@ export function catMap(ix) {
   return m;
 }
 
+// Subcategories: a category with `pai` belongs to that group.
+export const raiz = (cm, catId) => { const c = cm.get(catId); return c?.pai && cm.has(c.pai) ? c.pai : catId; };
+export const nomeCat = (cm, catId) => { const c = cm.get(catId); if (!c) return ''; const p = c.pai && cm.get(c.pai); return p ? `${p.nome} › ${c.nome}` : c.nome; };
+
+// Totals by group (subcategories added into their group).
+export function porGrupo(porCat, cm) {
+  const out = new Map();
+  for (const [k, v] of porCat) { const r = raiz(cm, k); out.set(r, (out.get(r) || 0) + v); }
+  return out;
+}
+
+// What can be picked for an entry: groups show their subcategories instead.
+export function escolhiveis(ix, grupo) {
+  const todas = catsOf(ix, grupo).filter(c => !c.arquivada);
+  const filhos = (id) => todas.filter(c => c.pai === id);
+  const out = [];
+  for (const c of todas.filter(c => !c.pai || !todas.some(p => p.id === c.pai))) {
+    const f = filhos(c.id);
+    if (f.length) out.push(...f); else out.push(c);
+  }
+  return out;
+}
+
 export function catsOf(ix, grupo) {
   return list(ix, 'cat')
     .filter(c => !grupo || c.grupo === grupo)

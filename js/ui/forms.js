@@ -38,9 +38,9 @@ export function chips(items, selected, name) {
 function catOptions(ix, tipo) {
   const grupo = tipo === 'fixa' ? 'fixo' : tipo === 'gasto' ? 'variavel' : null;
   if (!grupo) return [];
-  const cats = C.catsOf(ix, grupo).filter(c => !c.arquivada);
+  const cats = C.escolhiveis(ix, grupo);
   // a fixed category can still get a one-off "gasto" (and the other way round)
-  const outros = tipo === 'gasto' ? C.catsOf(ix, 'fixo').filter(c => !c.arquivada) : [];
+  const outros = tipo === 'gasto' ? C.escolhiveis(ix, 'fixo') : [];
   return [...cats, ...outros].map(c => ({ id: c.id, nome: c.nome, ic: c.icone }));
 }
 
@@ -516,6 +516,8 @@ export function catForm(ctx, editing = null) {
     <form class="stack" id="cf">
       <div class="field"><label for="cf-nome">Nome</label><input class="input" id="cf-nome" required maxlength="30" value="${esc(editing?.nome || '')}"></div>
       <div class="field"><span class="lbl">Tipo</span><div class="chips">${chips([{ id: 'variavel', nome: 'Do dia a dia' }, { id: 'fixo', nome: 'Conta fixa' }], st.grupo, 'grupo')}</div></div>
+      <div class="field"><label for="cf-pai">Dentro do grupo</label><select class="input" id="cf-pai"><option value="">Nenhum (categoria principal)</option>${C.catsOf(D.ix()).filter(c => !c.pai && c.id !== editing?.id && !c.arquivada).map(c => `<option value="${c.id}" ${editing?.pai === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
+        <span class="hint">Ex.: Mercadinhos dentro de Alimentação. Os relatórios somam o grupo e mostram o detalhe.</span></div>
       <label class="switch"><span>É um extra (não essencial)?<br><span class="hint">Conta no Guardado x Extras. Saúde e farmácia nunca são extras.</span></span><input type="checkbox" id="cf-extra" ${editing?.extra ? 'checked' : ''}></label>
       <div class="field"><span class="lbl">Ícone</span><div class="chips">${ICS.map(i => `<button type="button" class="chip ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${icon(i)}</button>`).join('')}</div></div>
       <button class="btn" type="submit">Salvar</button>
@@ -533,7 +535,9 @@ export function catForm(ctx, editing = null) {
     e.preventDefault();
     const nome = $('#cf-nome', sheet).value.trim();
     if (!nome) return;
-    await D.save({ ...(editing || { kind: 'cat', ordem: 100 }), nome, grupo: st.grupo, icone: st.icone, extra: $('#cf-extra', sheet).checked });
+    const pai = $('#cf-pai', sheet).value || null;
+    const grupo = pai ? (D.get(pai)?.grupo || st.grupo) : st.grupo;
+    await D.save({ ...(editing || { kind: 'cat', ordem: 100 }), nome, grupo, icone: st.icone, extra: $('#cf-extra', sheet).checked, pai });
     closeSheet();
     toast('Categoria salva');
   });
