@@ -18,7 +18,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -131,7 +131,7 @@ function editRecord(id) {
   F.quickAdd(ctx, { editing: r });
 }
 
-onAct(document.body, {
+const ACTIONS = {
   back: () => ctx.back(),
   go: (d) => ctx.go(d.to),
   add: () => F.quickAdd(ctx),
@@ -205,6 +205,7 @@ onAct(document.body, {
   },
   parcexistente: () => K.parcExistenteForm(ctx),
   importarpdf: (d) => importarSheet(ctx, d.id, d.vence || null),
+  saldocartao: (d) => K.saldoForm(ctx, d.id),
   descartar: async (d) => { await D.remove(d.id); toast('Descartado', { action: 'Desfazer', onAction: () => D.restore(d.id) }); },
   copiarcaptura: async () => {
     const c = await Sync.codigoCaptura(D.settings().planilhaSegredo);
@@ -262,7 +263,9 @@ onAct(document.body, {
     state.setup = 'cartoes';
     render();
   },
-});
+};
+onAct(document.body, ACTIONS);
+ctx.act = (name, data = {}) => ACTIONS[name]?.(data);
 
 // Money fields format themselves while typing. Capture phase: the value is
 // already formatted when the form's own listeners read it.

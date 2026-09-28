@@ -34,13 +34,15 @@ function memoria(ix) {
   return m;
 }
 
-export function importarSheet(ctx, cartaoId, vence = null) {
+export function importarSheet(ctx, cartaoId, vence = null, { novo = false } = {}) {
   const cartao = D.get(cartaoId);
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">Importar fatura</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <div class="stack" id="imp">
       <p class="small ink2" style="margin:0">${esc(cartao.nome)}${vence ? `, fatura que vence ${esc(fmtDate(vence))}` : ''}. Escolha o PDF da fatura (do app do banco ou do app Arquivos). Ele é lido aqui no celular e não é enviado para lugar nenhum.</p>
+      ${novo ? '<p class="small" style="margin:0"><b>Importe a última fatura fechada:</b> ela traz as compras com categoria e as parcelas que ainda vão cair.</p>' : ''}
       <label class="btn">${icon('upload')} Escolher PDF<input type="file" id="imp-f" accept="application/pdf,.pdf" hidden></label>
+      <button class="btn ghost" data-sempdf>Não tenho o PDF agora</button>
       <div id="imp-senha" class="field" hidden><label for="imp-s">Senha do PDF</label><input class="input" id="imp-s" type="password" autocomplete="off"><span class="hint">Muitos bancos usam parte do CPF. A senha não é guardada.</span><button class="btn small" data-senha>Abrir</button></div>
       <div id="imp-msg" class="small"></div>
     </div>`);
@@ -62,7 +64,10 @@ export function importarSheet(ctx, cartaoId, vence = null) {
     }
   };
   $('#imp-f', sheet).addEventListener('change', (e) => { arquivo = e.target.files?.[0]; if (arquivo) ler(); });
-  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-senha]')) ler($('#imp-s', sheet).value); });
+  sheet.addEventListener('click', (e) => {
+    if (e.target.closest('[data-senha]')) ler($('#imp-s', sheet).value);
+    if (e.target.closest('[data-sempdf]')) { closeSheet(); setTimeout(() => ctx.act?.('saldocartao', { id: cartaoId }), 300); }
+  });
 }
 
 function revisar(ctx, cartao, vencePedido, linhas, paginas) {
@@ -177,6 +182,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
     if (inicial && $('#imp-subst', sheet)?.checked) for (const f of iniciais) await D.remove(f.id);
     closeSheet();
     toast(`${recs.length} ${recs.length === 1 ? 'compra importada' : 'compras importadas'}`);
-    ctx.go(`#/fatura/${cartao.id}~${vence}`);
+    // during setup, stay on the setup step (it now lists what was imported)
+    if (D.settings().iniciado) ctx.go(`#/fatura/${cartao.id}~${vence}`);
   });
 }
