@@ -3,7 +3,7 @@
 
 import * as store from './store.js';
 import { index } from './core/calc.js';
-import { defaultCats, DEFAULT_PAGTOS } from './seed.js';
+import { defaultCats, DEFAULT_PAGTOS, GRUPOS } from './seed.js';
 
 export const APP_ID = 'gf-organizer';
 
@@ -96,6 +96,11 @@ export async function remove(id) {
   await save({ ...r, excluidoEm: nowIso() });
 }
 
+export async function removeMany(ids) {
+  const t = nowIso();
+  await saveMany(ids.map(id => state.recs.get(id)).filter(Boolean).map(r => ({ ...r, excluidoEm: t })));
+}
+
 export async function restore(id) {
   const r = state.recs.get(id);
   if (!r) return;
@@ -115,9 +120,29 @@ export function lixeira() {
 export async function setupDefaults() {
   const live = [...state.recs.values()].filter(r => !r.excluidoEm);
   const novos = [];
-  if (!live.some(r => r.kind === 'cat')) novos.push(...defaultCats());
+  if (!live.some(r => r.kind === 'cat')) novos.push(...defaultCats(newId));
   if (!live.some(r => r.kind === 'pagto')) novos.push(...DEFAULT_PAGTOS());
   if (novos.length) await saveMany(novos);
+  await garantirGrupos();
+}
+
+// Categories created before subcategories existed: build the groups
+// (Alimentação, Transporte) around what is already there, never losing entries.
+export async function garantirGrupos() {
+  const sem = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const cats = () => [...state.recs.values()].filter(r => r.kind === 'cat' && !r.excluidoEm);
+  if (!cats().length) return;
+  const mudar = [];
+  for (const [nome, icone, filhos] of GRUPOS) {
+    let pai = cats().find(c => sem(c.nome) === sem(nome) && !c.pai);
+    if (!pai) { pai = { kind: 'cat', id: newId(), nome, grupo: 'variavel', icone, ordem: 20, extra: false }; mudar.push(pai); }
+    for (const [n, i, extra] of filhos) {
+      const c = cats().find(x => sem(x.nome) === sem(n));
+      if (!c) mudar.push({ kind: 'cat', id: newId(), nome: n, grupo: 'variavel', icone: i, ordem: 21, extra: !!extra, pai: pai.id });
+      else if (!c.pai && c.id !== pai.id) mudar.push({ ...c, pai: pai.id });
+    }
+  }
+  if (mudar.length) await saveMany(mudar);
 }
 
 // ---------------------------------------------------------------- validation
@@ -126,7 +151,7 @@ export async function setupDefaults() {
 // later) are untrusted: check every field the screens rely on.
 const KINDS = new Set(['cat', 'lanc', 'parc', 'renda', 'base', 'plano', 'fixo', 'meta', 'pagto', 'pagfat', 'faturaInicial']);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
-const REFS = ['catId', 'fixoId', 'metaId', 'pagto'];
+const REFS = ['catId', 'fixoId', 'metaId', 'pagto', 'pai'];
 const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;

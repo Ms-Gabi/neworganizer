@@ -70,12 +70,18 @@ test('the report never shows long numbers', () => {
 });
 
 test('categories: my past choice first, then a rule', () => {
-  const cats = [{ id: 'd', nome: 'Delivery' }, { id: 't', nome: 'Transporte' }, { id: 'r', nome: 'Restaurantes' }];
+  const cats = [{ id: 'd', nome: 'Delivery' }, { id: 't', nome: 'Carros de aplicativo' }, { id: 'r', nome: 'Restaurantes' },
+    { id: 'm', nome: 'Mercado' }, { id: 'mm', nome: 'Mercadinhos' }, { id: 'c', nome: 'Combustível' }, { id: 'p', nome: 'Transporte público' }];
   assert.equal(sugerirCategoria('IFOOD *IFOOD', new Map(), cats).catId, 'd');
   assert.equal(sugerirCategoria('Uber Trip', new Map(), cats).catId, 't');
   assert.equal(sugerirCategoria('Uber Trip', new Map([['uber trip', 'r']]), cats).catId, 'r');
   assert.deepEqual(sugerirCategoria('IOF compra', new Map(), cats), { catId: null, por: 'regra', nome: 'Juros e tarifas' });
   assert.equal(sugerirCategoria('Loja qualquer', new Map(), cats).catId, null);
+  assert.equal(sugerirCategoria('Posto Shell', new Map(), cats).catId, 'c');
+  assert.equal(sugerirCategoria('Riocard recarga', new Map(), cats).catId, 'p');
+  assert.equal(sugerirCategoria('Carrefour Express', new Map(), cats).catId, 'mm', 'express stores are mercadinhos');
+  assert.equal(sugerirCategoria('Carrefour Hiper', new Map(), cats).catId, 'm');
+  assert.equal(sugerirCategoria('Minimercado da esquina', new Map(), cats).catId, 'mm');
 });
 
 test('installment 3 of 10 on a bill: the plan started 2 bills before', () => {

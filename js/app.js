@@ -18,7 +18,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.5.1';
+const VERSION = '0.6.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -314,6 +314,7 @@ let pendingRender = false;
   }
   if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
   ctx.temFace = await Lock.temFaceId();
+  if (D.settings().iniciado) await D.garantirGrupos();
   if (!D.settings().bloqueio?.ativo) Lock.desbloquear();
   applyTheme();
   renderNav();

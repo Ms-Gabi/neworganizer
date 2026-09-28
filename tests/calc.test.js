@@ -390,3 +390,25 @@ test('chave groups the same place written in different ways', () => {
   assert.equal(C.chave('Café da Esquina'), 'cafe da');
   assert.equal(C.chave('  '), '');
 });
+
+test('subcategories: spending by leaf, reports by group, only leaves are picked', () => {
+  const g = rec('cat', { nome: 'Transporte', grupo: 'variavel' });
+  const comb = rec('cat', { nome: 'Combustível', grupo: 'variavel', pai: g.id });
+  const app = rec('cat', { nome: 'Carros de aplicativo', grupo: 'variavel', pai: g.id });
+  const outro = rec('cat', { nome: 'Lazer', grupo: 'variavel' });
+  const recs = [g, comb, app, outro,
+    lanc({ valor: 20000, data: '2026-09-02', catId: comb.id }),
+    lanc({ valor: 3000, data: '2026-09-03', catId: app.id }),
+    lanc({ valor: 1000, data: '2026-09-04', catId: g.id }), // old entry straight on the group
+    lanc({ valor: 5000, data: '2026-09-05', catId: outro.id })];
+  const ix = C.index(recs);
+  const cm = C.catMap(ix);
+  const r = C.resumoEntre(ix, '2026-09-01', '2026-09-30');
+  const grupos = C.porGrupo(r.porCat, cm);
+  assert.equal(grupos.get(g.id), 24000);
+  assert.equal(grupos.get(outro.id), 5000);
+  assert.equal(r.porCat.get(comb.id), 20000, 'detail kept');
+  assert.deepEqual(C.escolhiveis(ix, 'variavel').map(c => c.nome).sort(), ['Carros de aplicativo', 'Combustível', 'Lazer']);
+  assert.equal(C.nomeCat(cm, comb.id), 'Transporte › Combustível');
+  assert.equal(C.nomeCat(cm, outro.id), 'Lazer');
+});

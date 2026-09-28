@@ -79,7 +79,8 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
   const vence = escolherFatura(ix, cartao, hoje, vencePedido, pre.vencimento) || venceGuess;
   const r = F.lerFatura(linhas, { ref: monthOf(vence) });
   const fecha = C.fechamentoDe(monthOf(vence), cartao.fechamento, cartao.vencimento);
-  const cats = [...C.catsOf(ix, 'variavel'), ...C.catsOf(ix, 'fixo')].filter(c => !c.arquivada);
+  const cats = [...C.escolhiveis(ix, 'variavel'), ...C.escolhiveis(ix, 'fixo')];
+  const cmAll = C.catMap(ix);
   const mem = memoria(ix);
   const doCartao = (ix.lanc || []).filter(l => l.pagto === cartao.id && !l.pendente);
   const planos = (ix.parc || []).filter(p => p.pagto === cartao.id);
@@ -121,7 +122,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
   if (r.diferenca) problemas.push(`A soma das compras não bate com o total da fatura (diferença de ${fmtMoney(r.diferenca)}). Pode ser saldo anterior, juros ou uma linha que não li.`);
   if (r.naoEntendidas.length) problemas.push(`${r.naoEntendidas.length} ${r.naoEntendidas.length === 1 ? 'linha com valor não foi entendida' : 'linhas com valor não foram entendidas'}.`);
 
-  const catOpts = (sel, nova) => `${nova ? `<option value="__nova" selected>${esc(nova)} (nova)</option>` : ''}<option value="" ${!sel && !nova ? 'selected' : ''}>Sem categoria</option>${cats.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}`;
+  const catOpts = (sel, nova) => `${nova ? `<option value="__nova" selected>${esc(nova)} (nova)</option>` : ''}<option value="" ${!sel && !nova ? 'selected' : ''}>Sem categoria</option>${cats.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(C.nomeCat(cmAll, c.id))}</option>`).join('')}`;
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">Conferir compras</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <div class="stack">

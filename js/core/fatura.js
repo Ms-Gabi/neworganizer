@@ -137,10 +137,13 @@ export function lerFatura(linhas, { ref } = {}) {
 
 const REGRAS = [
   [/ifood|rappi|ze delivery|aiqfome|delivery|james/, 'Delivery'],
-  [/uber|\b99\b|99app|99 ?pop|cabify|taxi|posto|shell|ipiranga|petrobras|br mania|estacion|sem parar|veloe|conectcar|metro|bilhete/, 'Transporte'],
+  [/uber|\b99\b|99app|99 ?pop|99 ?taxi|cabify|indrive|taxi|bolt/, 'Carros de aplicativo'],
+  [/posto|shell|ipiranga|petrobras|br mania|combust|gasolin|ale combust/, 'Combustível'],
+  [/metro|metrô|bilhete|sptrans|riocard|jae\b|onibus|ônibus|cptm|supervia|brt|vlt|bom\b|top\b|recarga transporte/, 'Transporte público'],
   [/spotify|netflix|disney|hbo|\bmax\b|prime video|amazon prime|youtube|apple\.com|icloud|deezer|globoplay|paramount|crunchyroll|chatgpt|openai|canva|duolingo/, 'Assinaturas'],
   [/drogasil|droga|raia|pague menos|farm|pacheco|panvel|venancio/, 'Saúde e farmácia'],
-  [/carrefour|pao de acucar|\bextra\b|assai|atacadao|supermerc|mercado(?! ?livre| ?pago)|hortifruti|zona sul|prezunic|guanabara|mundial|dia\b/, 'Mercado'],
+  [/mercadinho|minimercado|mini ?mercado|mini ?box|minuto pao|carrefour express|oxxo|\bdia\b|emporio|mercearia|conveniencia|am ?pm|select\b|hortifruti/, 'Mercadinhos'],
+  [/carrefour|pao de acucar|\bextra\b|assai|atacadao|atacad|supermerc|mercado(?! ?livre| ?pago)|zona sul|prezunic|guanabara|mundial|sams club|makro/, 'Mercado'],
   [/starbucks|cafe|cafeteria|padaria|kopenhagen|cacau show|havanna|confeitaria|lanchonete/, 'Café e lanches'],
   [/restaurante|burger|mcdonald|\bbk\b|outback|pizza|sushi|\bbar\b|churrasc|madero|coco bambu|spoleto|habib/, 'Restaurantes'],
   [/shopee|shein|amazon|mercado ?livre|mercadolivre|magalu|magazine|aliexpress|americanas|temu|kabum|casas bahia/, 'Apps e compras online'],
