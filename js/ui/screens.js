@@ -13,6 +13,7 @@ import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, 
 import { metaArt, moneyInput } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
 import { setupStep, planilhaPassos, segredoInfo } from './cartoes.js';
+import { bloqueioCard } from './bloqueio.js';
 
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthEn = (mes) => MESES_EN[Number(mes.slice(5, 7)) - 1];
@@ -777,6 +778,7 @@ export function ajustesScreen(ctx) {
         <div class="field"><label for="aj-nome">Nome</label><input class="input" id="aj-nome" maxlength="20" value="${esc(D.nome())}"></div>
         <button class="btn outline small" data-act="salvarnome">Salvar nome</button>
       </div>
+      ${bloqueioCard(ctx.temFace)}
       <div class="card stack">
         <h3 class="h3">Diagnóstico</h3>
         <p class="small ink2" style="margin:0">${d ? `Começou em ${esc(fmtDate(d.inicio))}${d.concluido ? `, terminou em ${esc(fmtDate(d.fim))}` : `, termina em ${esc(fmtDate(d.fim))}`}.` : 'Ainda não começou.'}</p>

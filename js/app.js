@@ -6,6 +6,8 @@ import * as S from './ui/screens.js';
 import * as F from './ui/forms.js';
 import * as K from './ui/cartoes.js';
 import * as Sync from './sync.js';
+import * as Lock from './lock.js';
+import * as B from './ui/bloqueio.js';
 import { thisMonth, today, fmtDate } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
@@ -14,7 +16,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -60,8 +62,11 @@ function render() {
   document.body.classList.toggle('ocultar', !!s.ocultar);
   const route = parseHash();
   if (s.iniciado) state.setup = 'intro';
-  const out = !s.iniciado ? S.welcome(ctx) : (ROUTES[route.name] || ROUTES.inicio)(route.id);
-  const key = `${s.iniciado}/${route.name}/${route.id || ''}`;
+  const locked = s.iniciado && Lock.estaBloqueado(s.bloqueio);
+  const key = `${s.iniciado}/${locked}/${route.name}/${route.id || ''}`;
+  // the lock screen is never redrawn by background changes (a sync would wipe the PIN being typed)
+  if (locked && key === lastRoute) return;
+  const out = !s.iniciado ? S.welcome(ctx) : locked ? B.lockScreen(ctx) : (ROUTES[route.name] || ROUTES.inicio)(route.id);
   const keepScroll = key === lastRoute;
   const y = window.scrollY;
   view.innerHTML = out.html;
@@ -167,6 +172,11 @@ onAct(document.body, {
     await D.saveSettings({ nome: document.getElementById('aj-nome').value.trim().slice(0, 20) || 'Gabi' });
     toast('Nome salvo');
   },
+  // app lock
+  faceid: () => B.tentarFaceId(ctx),
+  ativarbloqueio: () => B.ativarSheet(ctx.temFace),
+  trocarpin: () => B.confirmarSheet('Trocar o PIN', async () => B.novoPinSheet()),
+  desativarbloqueio: () => B.confirmarSheet('Desativar o bloqueio', async () => { await D.saveSettings({ bloqueio: null }); toast('Bloqueio desativado'); }),
   recomecar: async () => {
     if (await confirmSheet('Recomeçar o diagnóstico?', 'Os 30 dias passam a contar a partir de hoje. Nenhum lançamento é apagado.', { ok: 'Recomeçar' })) {
       await D.saveSettings({ diagnosticoInicio: today() });
@@ -273,6 +283,8 @@ let pendingRender = false;
     return;
   }
   if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
+  ctx.temFace = await Lock.temFaceId();
+  if (!D.settings().bloqueio?.ativo) Lock.desbloquear();
   applyTheme();
   renderNav();
   D.subscribe(() => {
@@ -284,7 +296,18 @@ let pendingRender = false;
   // copy to my sheet: now, when the internet comes back, and when the app comes back to the front
   Sync.sincronizar().catch(() => {});
   window.addEventListener('online', () => Sync.sincronizar().catch(() => {}));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.agendar(1500); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      // blurred in the app switcher; the lock starts counting
+      document.body.classList.add('privado');
+      Lock.aoSair();
+      return;
+    }
+    if (Lock.aoVoltar(D.settings().bloqueio)) { closeSheet(true); render(); B.tentarFaceId(ctx, { silencioso: true }); }
+    document.body.classList.remove('privado');
+    Sync.agendar(1500);
+  });
+  if (Lock.estaBloqueado(D.settings().bloqueio)) B.tentarFaceId(ctx, { silencioso: true });
 })();
 
 // re-render after a sheet closes if data changed while it was open
