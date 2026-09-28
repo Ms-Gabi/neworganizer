@@ -18,9 +18,17 @@ const TIPOS = [
 const NO_CARD = 'Parece um número de cartão ou conta. Use só um apelido ou o nome do lugar.';
 const hasCardNumber = (s) => /\d[\d\s.-]{7,}\d/.test(s || '');
 
+// data-money: typing only digits fills from the cents, like a bank app
+// (1 -> 0,01, 1234 -> 12,34). See formatarDinheiro.
 export const moneyInput = (id, cents, { autofocus = false, big = true } = {}) => big
-  ? `<div class="money-in"><span>R$</span><input id="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${cents ? esc(fmtMoneyPlain(cents)) : ''}" ${autofocus ? 'autofocus' : ''} aria-label="Valor"></div>`
-  : `<input class="input num" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${cents != null ? esc(fmtMoneyPlain(cents)) : ''}">`;
+  ? `<div class="money-in"><span>R$</span><input id="${id}" data-money inputmode="numeric" autocomplete="off" placeholder="0,00" value="${cents ? esc(fmtMoneyPlain(cents)) : ''}" ${autofocus ? 'autofocus' : ''} aria-label="Valor"></div>`
+  : `<input class="input num" id="${id}" data-money inputmode="numeric" autocomplete="off" placeholder="0,00" value="${cents != null ? esc(fmtMoneyPlain(cents)) : ''}">`;
+
+// "1" -> "0,01", "12345" -> "123,45", "123456" -> "1.234,56"
+export function mascaraDinheiro(texto) {
+  const digitos = String(texto || '').replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
+  return digitos ? fmtMoneyPlain(Number(digitos)) : '';
+}
 
 export function chips(items, selected, name) {
   return items.map(it => `<button type="button" class="chip ${it.id === selected ? 'on' : ''}" data-${name}="${esc(it.id)}">${it.ic ? icon(it.ic) : ''}${esc(it.nome)}</button>`).join('');
