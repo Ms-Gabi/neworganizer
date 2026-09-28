@@ -42,6 +42,7 @@ export function cartoesScreen() {
       ${prox.length ? `<div class="small muted" style="margin-top:8px">Já vão cair (parcelas):</div>
         <div class="chips" style="margin-top:6px">${prox.map(f => `<button class="chip" data-act="go" data-to="${faturaLink(f)}">${esc(fmtMonthShort(monthOf(f.vence)))} <b class="num">${esc(fmtMoney(f.total, { short: true }))}</b></button>`).join('')}</div>` : ''}
       <div class="row between small ink2" style="margin-top:10px"><span>Total que ainda deve neste cartão</span><b class="${c.atrasado ? 'bad' : ''}">${money(c.deve)}</b></div>
+      <button class="btn outline small" data-act="importarpdf" data-id="${c.cartao.id}" style="width:100%;margin-top:10px">${icon('upload')} Importar fatura (PDF)</button>
     </div>`;
   }).join('');
 
@@ -113,6 +114,7 @@ export function faturaScreen(ctx, id) {
         ${f.pago ? `${bar(f.pago, f.total, { cls: 'good', lg: true })}<div class="row between small ink2" style="margin-top:8px"><span>Pago ${money(f.pago)}</span><span>falta ${money(f.falta)}</span></div>` : `<div class="small ink2">fecha ${esc(fmtDate(f.fecha))}</div>`}
       </div>
       ${f.falta > 0 && f.status !== 'futura' ? `<button class="btn" data-act="pagarfatura" data-id="${cartao.id}" data-vence="${f.vence}">Paguei esta fatura</button>` : ''}
+      ${f.status !== 'futura' ? `<button class="btn outline" data-act="importarpdf" data-id="${cartao.id}" data-vence="${f.vence}">${icon('upload')} Importar fatura (PDF)</button>` : ''}
       <div class="card"><div class="card-title"><h3>Compras</h3><span class="small ink2">${money(f.compras)}</span></div>
         ${f.inicial ? `<button class="item" data-act="saldoinicial" data-id="${cartao.id}" data-vence="${f.vence}"><div class="icirc sm ic-c3">${icon('receipt')}</div><div class="grow"><div class="t">Já estava na fatura</div><div class="s">valor informado no começo</div></div><div class="amt">${money(f.inicial)}</div></button>` : ''}
         ${f.itens.length ? `<div class="list">${f.itens.map(i => `<button class="item" data-act="edit" data-id="${i.id}">

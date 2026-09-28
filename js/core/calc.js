@@ -305,7 +305,7 @@ export function diagnostico(inicio, hoje, dias = DEFAULTS.diasDiagnostico) {
 // written in "Onde / o quê", or by category when nothing was written.
 export function gotinhas(ix, de, ate, { limite = DEFAULTS.limiteGotinha, minVezes = DEFAULTS.minGotinha } = {}) {
   const dias = Math.max(1, daysBetween(de, ate) + 1);
-  const pequenos = gastosEntre(ix, de, ate).filter(i => i.grupo === 'variavel' && i.valor <= limite);
+  const pequenos = gastosEntre(ix, de, ate).filter(i => i.grupo === 'variavel' && i.valor > 0 && i.valor <= limite);
   const grupos = new Map();
   for (const i of pequenos) {
     const k = chave(i.obs) || `cat:${i.catId || ''}`;

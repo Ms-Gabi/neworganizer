@@ -536,3 +536,15 @@ body.sheet-open .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 12px
 .lockscreen form, .lockscreen .btn { width: 100%; }
 .lockscreen .input { font-size: 22px; letter-spacing: .4em; }
 body.privado #view, body.privado .sheet { filter: blur(18px); }
+
+/* statement import */
+.imp-list { display: flex; flex-direction: column; }
+.imp-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.imp-row.dup { opacity: .55; }
+.imp-row .imp-ok { width: 20px; height: 20px; margin-top: 8px; accent-color: var(--primary); }
+.imp-row .imp-desc { width: 100%; border: 0; background: transparent; font-weight: 500; font-size: 15px; padding: 2px 0; outline: none; }
+.imp-row .imp-desc:focus { border-bottom: 1px solid var(--accent); }
+.imp-row .s { font-size: 12px; color: var(--muted); }
+.imp-row .imp-cat { margin-top: 6px; width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 8px; font-size: 14px; }
+.imp-row .amt { font-weight: 500; white-space: nowrap; padding-top: 4px; }
+.relatorio { white-space: pre-wrap; word-break: break-word; font-size: 11.5px; line-height: 1.45; background: var(--surface-2); border-radius: 12px; padding: 12px; margin: 0; max-height: 50dvh; overflow: auto; }

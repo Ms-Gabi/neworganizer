@@ -1,0 +1,180 @@
+// Reading a card statement (the text of the bank's PDF) into purchases.
+// Pure functions: no DOM, no PDF library, so they run in node tests.
+// Everything happens on the phone; the PDF never leaves it.
+//
+// Handles the common Brazilian layouts:
+//   "12 SET  Uber *Trip          R$ 23,90"         (Nubank style)
+//   "12/09  LOJA X   03/10          123,45"         (Itaú style, installment 3 of 10)
+//   "12/09/2026  Farmácia  Parcela 2 de 5   45,00"
+//   "12 set. 2026  ESTORNO LOJA  -50,00"
+
+import { dateIn, addMonths, dayOf, monthOf, daysBetween } from './dates.js';
+
+export const VERSAO_LEITOR = '1';
+
+const MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// dd/mm, dd/mm/aa(aa), dd-mm, "12 SET", "12 set. 2026", "12/set"
+const DATA = /^(\d{1,2})\s*[/.\- ]\s*(\d{1,2}|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?:\s*[/.\- ]\s*(\d{4}|\d{2}))?(?=\s|$)/i;
+const DATA_MEIO = /\s(\d{1,2}\s*[/.\- ]\s*(?:\d{1,2}|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?:\s*[/.\- ]\s*(?:\d{4}|\d{2}))?)\s+(?=\D)/gi;
+// money at the end: "R$ 1.234,56", "1.234,56", "-50,00", "50,00-", "- R$ 50,00"
+const VALOR_FIM = /(-\s*)?(?:R\$\s*)?(-\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})(\s*-)?\s*(?:[CD])?\s*$/;
+const VALOR = /\d{1,3}(?:\.\d{3})*,\d{2}/;
+const PARCELA = /(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*$/i;
+
+const TOTAL = /(total\s+(da\s+)?fatura|total\s+a\s+pagar|valor\s+total|total\s+desta\s+fatura|saldo\s+total)/i;
+const VENC = /venc(imento|e)?[^\d]{0,20}(\d{1,2})\s*[/.\- ]\s*(\d{1,2}|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*[/.\- ]?\s*(\d{4}|\d{2})?/i;
+const PAGAMENTO = /(pagamento|pgto|pag\s+(de\s+)?fatura|pagto)/i;
+const ESTORNO = /(estorno|reembolso|credito\s+de|cashback|devolucao)/i;
+const IGNORAR = /(saldo\s+anterior|total|limite|subtotal|resumo|encargos\s+financeiros\s+previstos|minimo)/i;
+
+const BANCOS = [['nubank', /nu\s?pagamentos|nubank/i], ['itau', /itau|itaú/i], ['inter', /banco\s+inter|inter\s?&?\s?co/i], ['c6', /c6\s?bank/i],
+  ['santander', /santander/i], ['bradesco', /bradesco/i], ['caixa', /caixa\s+econ/i], ['bb', /banco\s+do\s+brasil|ourocard/i], ['xp', /xp\s+investimentos|cartao\s+xp/i], ['btg', /btg/i], ['picpay', /picpay/i], ['mercadopago', /mercado\s*pago/i]];
+
+export const centavos = (s) => Number(String(s).replace(/\./g, '').replace(',', ''));
+
+// Hide anything that could be a card, account or document number: CPF and
+// every run of 4+ digits. Dates (dd/mm) and amounts (1.234,56) stay readable.
+export const mascarar = (s) => String(s || '')
+  .replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '###.###.###-##')
+  .replace(/\d{4,}/g, '####');
+
+function lerData(m, ref) {
+  const dia = Number(m[1]);
+  const mesTxt = sem(m[2]).slice(0, 3);
+  const mes = /^\d+$/.test(m[2]) ? Number(m[2]) : MESES[mesTxt];
+  if (!mes || mes > 12 || dia < 1 || dia > 31) return null;
+  let ano = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : null;
+  if (!ano) {
+    // no year: the purchase is on or before the bill's due month
+    const [ry, rm] = ref.split('-').map(Number);
+    ano = mes > rm ? ry - 1 : ry;
+  }
+  const mm = `${ano}-${String(mes).padStart(2, '0')}`;
+  return dateIn(mm, dia);
+}
+
+// A text line can hold two purchases (two-column layouts): split before a
+// date that starts a new "date ... value" block.
+export function separarLinhas(linhas) {
+  const out = [];
+  for (const l of linhas) {
+    const t = l.replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    const cortes = [0];
+    for (const m of t.matchAll(DATA_MEIO)) {
+      const antes = t.slice(cortes[cortes.length - 1], m.index);
+      if (VALOR.test(antes) && VALOR.test(t.slice(m.index))) cortes.push(m.index + 1);
+    }
+    cortes.push(t.length);
+    for (let i = 0; i < cortes.length - 1; i++) out.push(t.slice(cortes[i], cortes[i + 1]).trim());
+  }
+  return out;
+}
+
+// linhas: text lines of the statement. ref: 'aaaa-mm' of the bill's due month
+// (used when lines have no year). Returns purchases and a report of what
+// could not be read.
+export function lerFatura(linhas, { ref } = {}) {
+  const texto = linhas.join('\n');
+  const banco = (BANCOS.find(([, re]) => re.test(texto)) || ['desconhecido'])[0];
+  let vencimento = null;
+  let total = null;
+  const itens = [];
+  const pagamentos = [];
+  const naoEntendidas = [];
+  for (const linha of separarLinhas(linhas)) {
+    const s = sem(linha);
+    if (!vencimento) {
+      const v = s.match(VENC);
+      if (v) {
+        const d = lerData([null, v[2], v[3], v[4]], ref || '2099-12');
+        if (d) vencimento = d;
+      }
+    }
+    const temValor = VALOR.test(linha);
+    if (!temValor) continue;
+    const d = linha.match(DATA);
+    if (!d) {
+      if (TOTAL.test(s) && total == null) { const all = linha.match(new RegExp(VALOR.source, 'g')); total = centavos(all[all.length - 1]); continue; }
+      if (!IGNORAR.test(s) && !PAGAMENTO.test(s)) naoEntendidas.push(linha);
+      continue;
+    }
+    const resto = linha.slice(d[0].length).trim();
+    const v = resto.match(VALOR_FIM);
+    if (!v) { naoEntendidas.push(linha); continue; }
+    let desc = resto.slice(0, v.index).trim();
+    const negativo = !!(v[1] || v[2] || v[4]);
+    const valor = centavos(v[3]);
+    let parcela = null;
+    const p = desc.match(PARCELA);
+    if (p) {
+      const i = Number(p[1]);
+      const n = Number(p[2]);
+      if (i >= 1 && n >= 2 && i <= n && n <= 48) { parcela = { i, n }; desc = desc.slice(0, p.index).replace(/[\s\-–]+$/, '').trim(); }
+    }
+    desc = mascarar(desc).replace(/#[#.\-]*/g, ' ').replace(/[*]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const data = lerData(d, ref || '2099-12');
+    if (!data || !desc) { naoEntendidas.push(linha); continue; }
+    const sd = sem(desc);
+    if (PAGAMENTO.test(sd) && !ESTORNO.test(sd)) { pagamentos.push({ data, valor, desc }); continue; }
+    if (IGNORAR.test(sd) && !/juros|iof|anuidade|multa/.test(sd)) { naoEntendidas.push(linha); continue; }
+    itens.push({ data, desc: desc.slice(0, 60), valor: negativo || ESTORNO.test(sd) ? -valor : valor, parcela });
+  }
+  const soma = itens.reduce((a, x) => a + x.valor, 0);
+  return { banco, vencimento, total, itens, pagamentos, naoEntendidas, soma, diferenca: total != null ? total - soma : null };
+}
+
+// ---------------------------------------------------------------- categories
+
+const REGRAS = [
+  [/ifood|rappi|ze delivery|aiqfome|delivery|james/, 'Delivery'],
+  [/uber|\b99\b|99app|99 ?pop|cabify|taxi|posto|shell|ipiranga|petrobras|br mania|estacion|sem parar|veloe|conectcar|metro|bilhete/, 'Transporte'],
+  [/spotify|netflix|disney|hbo|\bmax\b|prime video|amazon prime|youtube|apple\.com|icloud|deezer|globoplay|paramount|crunchyroll|chatgpt|openai|canva|duolingo/, 'Assinaturas'],
+  [/drogasil|droga|raia|pague menos|farm|pacheco|panvel|venancio/, 'Saúde e farmácia'],
+  [/carrefour|pao de acucar|\bextra\b|assai|atacadao|supermerc|mercado(?! ?livre| ?pago)|hortifruti|zona sul|prezunic|guanabara|mundial|dia\b/, 'Mercado'],
+  [/starbucks|cafe|cafeteria|padaria|kopenhagen|cacau show|havanna|confeitaria|lanchonete/, 'Café e lanches'],
+  [/restaurante|burger|mcdonald|\bbk\b|outback|pizza|sushi|\bbar\b|churrasc|madero|coco bambu|spoleto|habib/, 'Restaurantes'],
+  [/shopee|shein|amazon|mercado ?livre|mercadolivre|magalu|magazine|aliexpress|americanas|temu|kabum|casas bahia/, 'Apps e compras online'],
+  [/renner|riachuelo|zara|c&a|\bcea\b|hering|farm rio|marisa|centauro|nike|adidas|arezzo|havaianas/, 'Roupas'],
+  [/smart ?fit|academia|gympass|wellhub|bodytech|pilates|crossfit/, 'Academia e aulas'],
+  [/salao|salon|manicure|barbearia|sephora|boticario|natura|avon|estetica/, 'Beleza e cuidados'],
+  [/cinema|cinemark|ingresso|sympla|eventim|teatro|show/, 'Lazer'],
+  [/latam|gol linhas|azul linhas|airbnb|booking|hotel|decolar|123milhas/, 'Viagens'],
+  [/iof|juros|anuidade|multa|encargo|tarifa|mora/, 'Juros e tarifas'],
+];
+
+// Suggested category: what I chose before for the same place, else a rule.
+export function sugerirCategoria(desc, memoria, cats) {
+  const k = chaveDe(desc);
+  const lembrada = memoria.get(k);
+  if (lembrada && cats.some(c => c.id === lembrada)) return { catId: lembrada, por: 'memoria' };
+  const s = sem(desc);
+  for (const [re, nome] of REGRAS) {
+    if (!re.test(s)) continue;
+    const c = cats.find(x => sem(x.nome) === sem(nome) && !x.arquivada);
+    if (c) return { catId: c.id, por: 'regra' };
+    return { catId: null, por: 'regra', nome };
+  }
+  return { catId: null, por: null };
+}
+
+// same key the rest of the app uses to group places
+export function chaveDe(texto) {
+  return sem(texto).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length > 1).slice(0, 2).join(' ');
+}
+
+// ---------------------------------------------------------------- matching the app
+
+// An installment line "3 of 10" on a bill: the plan started 2 bills earlier.
+export function planoDaParcela(item, fecha) {
+  const { i, n } = item.parcela;
+  const data = dateIn(addMonths(monthOf(fecha), -(i - 1)), dayOf(fecha));
+  return { valorTotal: item.valor * n, n, jaPagas: i - 1, data };
+}
+
+// Already entered by hand? Same card, same amount, dates within 3 days.
+export function jaLancado(item, existentes) {
+  return existentes.some(l => l.valor === item.valor && Math.abs(daysBetween(l.data, item.data)) <= 3);
+}

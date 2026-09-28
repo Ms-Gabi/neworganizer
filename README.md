@@ -16,6 +16,7 @@ Goal: understand why I can't save money and where it is going.
 - **Cards:** every bill (open, closed, overdue, paid), the total piled up, "Paguei" to record a payment.
 - **Installments:** the ones already running when I started, and every new one, weighing on the salary of each month its bill is due.
 
+- **Import a card bill from the bank's PDF:** read on the phone with pdf.js (never uploaded), each purchase gets a category, installments become plans, duplicates are skipped, and a report (long numbers hidden) shows what could not be read.
 - **Face ID lock** with a backup PIN (Ajustes → Bloqueio). It asks again after 1 minute away, and the screen is blurred in the app switcher.
 
 Nothing made up: the app starts empty and the setup asks for my real salary, cards, installments and fixed bills.

@@ -4,10 +4,12 @@ import * as D from './data.js';
 import * as C from './core/calc.js';
 import * as S from './ui/screens.js';
 import * as F from './ui/forms.js';
+import { mascaraDinheiro } from './ui/forms.js';
 import * as K from './ui/cartoes.js';
 import * as Sync from './sync.js';
 import * as Lock from './lock.js';
 import * as B from './ui/bloqueio.js';
+import { importarSheet } from './ui/importar.js';
 import { thisMonth, today, fmtDate } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
@@ -16,7 +18,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -202,6 +204,7 @@ onAct(document.body, {
     if (await confirmSheet('Desfazer este pagamento?', 'A fatura volta a mostrar o valor em aberto.', { ok: 'Desfazer', danger: true })) await D.remove(d.id);
   },
   parcexistente: () => K.parcExistenteForm(ctx),
+  importarpdf: (d) => importarSheet(ctx, d.id, d.vence || null),
   // Google Sheet
   copiarcodigo: () => K.copiarCodigo(),
   conectar: () => K.conectar(view),
@@ -245,6 +248,15 @@ onAct(document.body, {
     render();
   },
 });
+
+// Money fields format themselves while typing. Capture phase: the value is
+// already formatted when the form's own listeners read it.
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || !el.hasAttribute('data-money')) return;
+  const v = mascaraDinheiro(el.value);
+  if (v !== el.value) { el.value = v; el.setSelectionRange(v.length, v.length); }
+}, true);
 
 window.addEventListener('hashchange', () => { closeSheet(true); state.canBack = true; render(); });
 

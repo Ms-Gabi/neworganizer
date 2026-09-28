@@ -469,7 +469,7 @@ export function diagnosticoScreen(ctx) {
       <p class="small ink2" style="margin:0 0 10px">Com base nos ${s.dias} dias do diagnóstico. Os extras já vêm 15% mais baixos. Ajuste o que quiser.</p>
       <div class="budget-row head"><span>Categoria</span><span class="real">Real/mês</span><span class="right">Orçamento</span></div>
       ${s.rows.map(x => `<div class="budget-row"><span class="ellipsis">${esc(x.cat.nome)}${x.cat.extra ? ' <span class="tag">extra</span>' : ''}</span><span class="real">${money(x.real, { short: true })}</span>
-        <input class="input num" inputmode="decimal" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(lim[x.catId] ?? x.sugestao))}" aria-label="Orçamento de ${esc(x.cat.nome)}"></div>`).join('')}
+        <input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(lim[x.catId] ?? x.sugestao))}" aria-label="Orçamento de ${esc(x.cat.nome)}"></div>`).join('')}
       <div class="wf" style="margin-top:12px">
         <div class="kv"><span>Salário</span><span>${money(s.base)}</span></div>
         <div class="kv"><span>Contas fixas e assinaturas</span><span>- ${money(s.fixos)}</span></div>
