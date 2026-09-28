@@ -29,17 +29,37 @@ function fakeSheets() {
   return { abas, ss };
 }
 
-export function loadScript(segredo) {
+export function loadScript(segredo, { captura = '', emails = [] } = {}) {
   const { abas, ss } = fakeSheets();
-  const src = readFileSync(new URL('../../apps-script/Codigo.gs', import.meta.url), 'utf8').replace('__SEGREDO__', segredo);
+  const src = readFileSync(new URL('../../apps-script/Codigo.gs', import.meta.url), 'utf8').replace('__SEGREDO__', segredo).replace('__CAPTURA__', captura);
+  let uuid = 0;
+  const gmail = { labels: new Map(), triggers: [] };
+  const threads = emails.map((e) => ({
+    labels: [],
+    getMessages: () => [{ getSubject: () => e.assunto, getPlainBody: () => e.corpo, getFrom: () => e.de, getDate: () => new Date(e.data || '2026-09-28T12:00:00-03:00') }],
+    addLabel(l) { this.labels.push(l.name); },
+  }));
   const g = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => JSON.parse(t) }) },
+    Utilities: {
+      getUuid: () => `0000-${String(++uuid).padStart(8, '0')}-abcd`,
+      formatDate: (d) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10),
+    },
+    GmailApp: {
+      search: (q) => { gmail.busca = q; return threads.filter(t => !t.labels.includes('gf-lido')); },
+      getUserLabelByName: (n) => gmail.labels.get(n) || null,
+      createLabel: (n) => { const l = { name: n }; gmail.labels.set(n, l); return l; },
+    },
+    ScriptApp: {
+      getProjectTriggers: () => gmail.triggers,
+      deleteTrigger: (t) => { gmail.triggers = gmail.triggers.filter(x => x !== t); },
+      newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: (m) => ({ create: () => { gmail.triggers.push({ getHandlerFunction: () => fn, m }); } }) }) }),
+    },
   };
-  const fn = new Function(...Object.keys(g), `${src}\nreturn { doPost, doGet };`);
+  const fn = new Function(...Object.keys(g), `${src}\nreturn { doPost, doGet, lerEmails, ativarEmails, desativarEmails, lerCompraDoEmail, paraCentavos };`);
   const api = fn(...Object.values(g));
   const post = (body) => api.doPost({ postData: { contents: JSON.stringify(body) } });
-  return { post, abas };
+  return { post, abas, api, gmail, threads };
 }
-

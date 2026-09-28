@@ -16,11 +16,24 @@ export function novoSegredo() {
   return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 }
 
-// The script with my secret code already in it, ready to paste.
+// The capture-only code (for the iPhone Shortcuts), derived from the main
+// secret so a new phone gets it back without storing anything else. It can
+// only create Pendentes.
+export async function codigoCaptura(segredo) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${segredo}:captura`));
+  return Array.from(new Uint8Array(h), x => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
+}
+
+// The script with my secret codes already in it, ready to paste.
 export async function codigoDaPlanilha(segredo) {
   const res = await fetch('apps-script/Codigo.gs');
   const txt = await res.text();
-  return txt.replace('__SEGREDO__', segredo);
+  return txt.replace('__SEGREDO__', segredo).replace('__CAPTURA__', await codigoCaptura(segredo));
+}
+
+// Sends a test capture exactly like the Shortcuts do.
+export async function testarCaptura(url, segredo) {
+  return post(url, await codigoCaptura(segredo), { acao: 'capturar', valor: '0,01', texto: 'Teste de captura', origem: 'atalho' }, 30000);
 }
 
 async function post(url, segredo, body, ms = 45000) {

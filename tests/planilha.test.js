@@ -63,3 +63,50 @@ test('readable tabs: money in reais, dates as dates, formulas stay text', () => 
   post({ segredo: SEG, acao: 'sync', tabelas: { _registros: { cab: ['x'], linhas: [] } } });
   assert.equal(abas.get('_registros').data[0][0], 'id');
 });
+
+const CAP = 'c'.repeat(24);
+
+test('capture code: only creates a Pendente, never reads', () => {
+  const { post } = loadScript(SEG, { captura: CAP });
+  assert.equal(post({ segredo: 'x', acao: 'capturar', valor: 10 }).ok, false);
+  assert.equal(post({ segredo: CAP, acao: 'sync' }).ok, false, 'the capture code cannot sync');
+  assert.equal(post({ segredo: CAP, acao: 'testar' }).ok, false, 'nor test the connection');
+  const r = post({ segredo: CAP, acao: 'capturar', valor: 'R$ 1.234,56', texto: 'Loja 5502123412341234 Centro', origem: 'applepay' });
+  assert.deepEqual(r, { ok: true, valor: 1234.56, texto: 'Loja Centro' });
+  assert.equal(post({ segredo: CAP, acao: 'capturar', valor: 'abc' }).ok, false);
+  const all = post({ segredo: SEG, acao: 'sync' }).recs;
+  assert.equal(all.length, 1);
+  assert.equal(all[0].pendente, true);
+  assert.equal(all[0].valor, 123456);
+  assert.equal(all[0].origem, 'applepay');
+  assert.match(all[0].data, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('amounts in every shape a Shortcut may send', () => {
+  const { api } = loadScript(SEG, { captura: CAP });
+  for (const [v, c] of [[23.9, 2390], ['23,90', 2390], ['R$ 23,90', 2390], ['23.9', 2390], ['1.234,56', 123456], ['1,234.56', 123456], ['R$1.234', 123400], [' 7 ', 700]]) {
+    assert.equal(api.paraCentavos(v), c, `${v}`);
+  }
+});
+
+test('purchase e-mails become Pendentes; the rest is skipped; never read twice', () => {
+  const emails = [
+    { assunto: 'Compra aprovada', corpo: 'Compra aprovada no cartão final 1234\nCompra de R$ 89,90 em LOJA DO BAIRRO no dia 27/09.', de: 'Banco <avisos@banco.com.br>' },
+    { assunto: 'Seu pedido #123456789 foi confirmado', corpo: 'Subtotal R$ 100,00\nFrete R$ 15,00\nDesconto R$ 10,00\nTotal do pedido: R$ 105,00', de: 'Loja Online <pedidos@lojaonline.com>' },
+    { assunto: 'Recibo', corpo: 'Obrigado! Valor pago R$ 34,90', de: '"Spotify" <no-reply@spotify.com>' },
+    { assunto: 'Pedido cancelado', corpo: 'Seu pedido de R$ 50,00 foi cancelado', de: 'Loja <x@loja.com>' },
+    { assunto: 'Compra', corpo: 'Itens: R$ 10,00, R$ 20,00, R$ 30,00', de: 'Mercado <m@m.com>' },
+  ];
+  const { api, post, gmail, threads } = loadScript(SEG, { captura: CAP, emails });
+  assert.equal(api.ativarEmails(), 3);
+  assert.equal(gmail.triggers.length, 1);
+  assert.match(gmail.busca, /-label:gf-lido/);
+  const recs = post({ segredo: SEG, acao: 'sync' }).recs;
+  assert.deepEqual(recs.map(r => [r.valor, r.texto, r.origem]), [[8990, 'LOJA DO BAIRRO', 'email'], [10500, 'Loja Online', 'email'], [3490, 'Spotify', 'email']]);
+  assert.ok(threads.every(t => t.labels.includes('gf-lido')), 'every e-mail read is labelled');
+  assert.equal(api.lerEmails(), 0, 'labelled e-mails are not read again');
+  api.ativarEmails();
+  assert.equal(gmail.triggers.length, 1, 'turning on twice keeps one trigger');
+  api.desativarEmails();
+  assert.equal(gmail.triggers.length, 0);
+});

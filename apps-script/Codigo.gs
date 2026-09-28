@@ -9,11 +9,25 @@
 // 4. Autorize com a sua conta Google e copie a URL do app da Web.
 // 5. Cole a URL no app, em Ajustes > Planilha Google (ou na configuração inicial).
 //
+// Captura automática (opcional):
+// - Atalhos do iPhone (Apple Pay e "Anotar gasto") mandam só valor, texto e
+//   data com o CÓDIGO DE CAPTURA, que só consegue criar Pendentes.
+// - E-mails de compra: no editor do Apps Script, escolha a função
+//   ativarEmails e toque em Executar (uma vez). A cada 30 minutos ela lê os
+//   e-mails de confirmação de compra da SUA conta e cria Pendentes com valor,
+//   loja e data. Para parar: execute desativarEmails.
+//
 // "Qualquer pessoa" só quer dizer que o app consegue chegar aqui sem login;
 // sem o código secreto abaixo, nada é lido nem gravado. A planilha continua
 // privada, só sua. Nunca coloque número de cartão ou conta aqui.
 
 const SEGREDO = '__SEGREDO__';
+const SEGREDO_CAPTURA = '__CAPTURA__';
+
+// E-mails que parecem confirmação de compra (dá para ajustar esta busca).
+const EMAIL_BUSCA = 'newer_than:3d -label:gf-lido -category:promotions -category:social ' +
+  '{subject:compra subject:pedido subject:recibo subject:"pagamento aprovado" subject:"pagamento confirmado" subject:transação subject:transacao subject:"order confirmation" subject:receipt}';
+const EMAIL_ROTULO = 'gf-lido';
 
 const RAW = '_registros';   // um registro do app por linha (o app lê daqui)
 const AJUSTES = '_ajustes';
@@ -21,6 +35,18 @@ const AJUSTES = '_ajustes';
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return resposta({ ok: false, erro: 'pedido inválido' }); }
+  if (req && req.acao === 'capturar') {
+    // the capture code can only create a Pendente: it never reads anything
+    if (SEGREDO_CAPTURA.length < 16 || (req.segredo !== SEGREDO_CAPTURA && req.segredo !== SEGREDO)) return resposta({ ok: false, erro: 'código de captura errado' });
+    const trava = LockService.getScriptLock();
+    trava.waitLock(25000);
+    try {
+      const rec = capturar(SpreadsheetApp.getActiveSpreadsheet(), req);
+      return rec ? resposta({ ok: true, valor: rec.valor / 100, texto: rec.texto }) : resposta({ ok: false, erro: 'valor inválido' });
+    } finally {
+      trava.releaseLock();
+    }
+  }
   if (!req || SEGREDO.length < 16 || req.segredo !== SEGREDO) return resposta({ ok: false, erro: 'código secreto errado' });
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -134,4 +160,116 @@ function celula(v, tipo) {
   // text that looks like a formula stays text
   if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v;
   return v;
+}
+
+// ---------------------------------------------------------------- captura (atalhos e e-mails)
+
+// "R$ 1.234,56", "1234,56", "23.9", 23.9, "R$23" -> centavos
+function paraCentavos(v) {
+  if (typeof v === 'number') return isFinite(v) ? Math.round(v * 100) : null;
+  let s = String(v == null ? '' : v).replace(/[^\d.,-]/g, '');
+  if (!s) return null;
+  const virg = s.lastIndexOf(',');
+  const ponto = s.lastIndexOf('.');
+  if (virg > ponto) s = s.replace(/\./g, '').replace(',', '.');
+  else if (ponto > virg && s.length - ponto - 1 === 3 && virg < 0) s = s.replace(/\./g, '');
+  else s = s.replace(/,/g, '');
+  const n = parseFloat(s);
+  return isFinite(n) ? Math.round(n * 100) : null;
+}
+
+// never keep card, account, order or document numbers
+function limparTexto(t) {
+  return String(t == null ? '' : t).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, ' ').replace(/\d{4,}/g, ' ')
+    .replace(/[<>"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+function hojeBR() {
+  return Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+}
+
+function dataOk(d) {
+  if (d instanceof Date) return Utilities.formatDate(d, 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const s = String(d || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : null;
+}
+
+function pendente(valor, texto, data, origem) {
+  const agora = new Date().toISOString();
+  return {
+    id: 'cap' + Utilities.getUuid().replace(/-/g, '').slice(0, 24), kind: 'lanc', pendente: true,
+    valor: valor, texto: limparTexto(texto), data: dataOk(data) || hojeBR(), origem: origem,
+    criadoEm: agora, editadoEm: agora,
+  };
+}
+
+function capturar(ss, req) {
+  const valor = paraCentavos(req.valor);
+  if (!valor || valor <= 0 || valor > 10000000) return null;
+  const origem = ['applepay', 'atalho', 'email'].indexOf(req.origem) >= 0 ? req.origem : 'atalho';
+  const rec = pendente(valor, req.texto, req.data, origem);
+  gravarRegistros(ss, [rec]);
+  return rec;
+}
+
+// A purchase in a confirmation e-mail: the amount on a "total / valor /
+// compra aprovada" line (or the only amount), and the store.
+function lerCompraDoEmail(assunto, corpo, de) {
+  const tudo = (assunto || '') + '\n' + (corpo || '');
+  if (/cancelad|estorn|reembols|devolu|fatura (est[aá] )?dispon|boleto gerado|pix recebido|voc[eê] recebeu|transfer[eê]ncia recebida/i.test(tudo)) return null;
+  const RS = /R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/;
+  const linhas = tudo.split(/\r?\n/);
+  let valor = null;
+  const chave = /(total|valor|compra aprovada|compra de|pagamento de|pago|cobrad)/i;
+  for (const l of linhas) {
+    const m = l.match(RS);
+    if (m && chave.test(l) && !/frete|desconto|subtotal|economi|cashback|parcela de/i.test(l)) { valor = m[1]; if (/total/i.test(l)) break; }
+  }
+  if (!valor) {
+    const todos = tudo.match(new RegExp(RS.source, 'g')) || [];
+    const unicos = todos.filter((x, i) => todos.indexOf(x) === i);
+    if (unicos.length !== 1) return null;
+    valor = unicos[0].match(RS)[1];
+  }
+  let loja = null;
+  const NOME = "([A-Za-zÀ-ú0-9*&' .-]{3,40}?)(?:\\s+(?:no|na|em|com|dia|às|as|foi|,)\\b|[.\\n,]|$)";
+  const emLoja = tudo.match(new RegExp('R\\$\\s?[\\d.,]+\\s+(?:em|no|na)\\s+' + NOME, 'i')) ||
+    tudo.match(new RegExp('compra[^\\n]*?\\s(?:em|no|na)\\s+(?!cart[aã]o|app\\b|site\\b)' + NOME, 'i'));
+  if (emLoja) loja = emLoja[1];
+  if (!loja) {
+    const nome = String(de || '').replace(/<.*>/, '').replace(/"/g, '').trim();
+    loja = nome && !/@/.test(nome) ? nome : String(de || '').replace(/.*@/, '').replace(/>.*/, '').split('.')[0];
+  }
+  return { valor: paraCentavos(valor), texto: limparTexto(loja) };
+}
+
+function lerEmails() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rotulo = GmailApp.getUserLabelByName(EMAIL_ROTULO) || GmailApp.createLabel(EMAIL_ROTULO);
+  const recs = [];
+  for (const t of GmailApp.search(EMAIL_BUSCA, 0, 40)) {
+    for (const m of t.getMessages()) {
+      const c = lerCompraDoEmail(m.getSubject(), m.getPlainBody(), m.getFrom());
+      if (c && c.valor > 0) recs.push(pendente(c.valor, c.texto, m.getDate(), 'email'));
+    }
+    t.addLabel(rotulo);
+  }
+  if (recs.length) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    try { gravarRegistros(ss, recs); } finally { lock.releaseLock(); }
+  }
+  return recs.length;
+}
+
+function ativarEmails() {
+  desativarEmails();
+  ScriptApp.newTrigger('lerEmails').timeBased().everyMinutes(30).create();
+  return lerEmails();
+}
+
+function desativarEmails() {
+  for (const t of ScriptApp.getProjectTriggers()) if (t.getHandlerFunction() === 'lerEmails') ScriptApp.deleteTrigger(t);
 }

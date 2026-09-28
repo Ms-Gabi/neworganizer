@@ -454,3 +454,50 @@ export function segredoInfo(s) {
 }
 
 export { fmtPct, pct, $$ };
+
+// ================================================================ automatic capture (Shortcuts + e-mail)
+
+export function capturaCard() {
+  const campo = (k, v) => `<div class="kv"><span><code>${k}</code></span><span>${v}</span></div>`;
+  return `<div class="card stack" id="captura">
+    <h3 class="h3">Captura automática</h3>
+    <p class="small ink2" style="margin:0">Tudo cai em <b>Pendentes</b>, com a categoria sugerida. Os atalhos usam um <b>código de captura</b>: com ele só dá para criar pendentes, nunca ler seus dados.</p>
+    <div class="btns"><button class="btn outline small" data-act="copiarurl">Copiar link da planilha</button><button class="btn outline small" data-act="copiarcaptura">Copiar código de captura</button></div>
+
+    <details class="guia"><summary>${icon('card')} Apple Pay (automático)</summary>
+      <ol class="small ink2">
+        <li>App <b>Atalhos</b> → <b>Automação</b> → <b>+</b> → <b>Transação</b>.</li>
+        <li>Escolha seus cartões, marque <b>Executar Imediatamente</b> e toque em <b>Seguinte</b> → <b>Nova Automação em Branco</b>.</li>
+        <li>Adicione a ação <b>Obter Conteúdo do URL</b>. Em URL, cole o <b>link da planilha</b>.</li>
+        <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Solicitação <b>JSON</b>, e adicione 4 campos de texto:</li>
+      </ol>
+      ${campo('acao', 'capturar')}${campo('segredo', 'o código de captura')}${campo('valor', 'Entrada do Atalho → <b>Valor</b>')}${campo('texto', 'Entrada do Atalho → <b>Comerciante</b>')}${campo('origem', 'applepay')}
+      <p class="hint">Nunca use o campo com o nome ou número do cartão. Só funciona para pagamentos por aproximação com o iPhone ou o Watch.</p>
+    </details>
+
+    <details class="guia"><summary>${icon('bolt')} "Anotar gasto" (Siri ou toque duplo)</summary>
+      <ol class="small ink2">
+        <li>App <b>Atalhos</b> → <b>+</b> → nomeie <b>Anotar gasto</b>.</li>
+        <li>Ação <b>Pedir Entrada</b> (Número): "Quanto?". Outra <b>Pedir Entrada</b> (Texto): "O quê?".</li>
+        <li>Ação <b>Obter Conteúdo do URL</b> com o link da planilha, Método <b>POST</b>, <b>JSON</b>:</li>
+      </ol>
+      ${campo('acao', 'capturar')}${campo('segredo', 'o código de captura')}${campo('valor', 'a resposta de "Quanto?"')}${campo('texto', 'a resposta de "O quê?"')}${campo('origem', 'atalho')}
+      <ol class="small ink2" start="4">
+        <li>Para usar: "E aí Siri, anotar gasto". Ou em Ajustes do iPhone → Acessibilidade → Toque → <b>Tocar Atrás</b> → Toque Duplo → Anotar gasto.</li>
+      </ol>
+    </details>
+
+    <details class="guia"><summary>${icon('inbox')} E-mails de compra (compras online)</summary>
+      <ol class="small ink2">
+        <li>No computador, abra a planilha → <b>Extensões → Apps Script</b>.</li>
+        <li>No topo, escolha a função <b>ativarEmails</b> e toque em <b>Executar</b>. Autorize o acesso ao Gmail (é o seu próprio script, na sua conta).</li>
+        <li>Pronto: a cada 30 minutos ele lê e-mails de confirmação de compra e cria pendentes com valor, loja e data. Os e-mails lidos ganham o marcador <b>gf-lido</b>.</li>
+        <li>Para parar: execute <b>desativarEmails</b>.</li>
+      </ol>
+      <p class="hint">Tudo roda dentro da sua conta Google. Números longos (cartão, pedido, CPF) são descartados.</p>
+    </details>
+
+    <p class="hint">Já tinha colado o código antes da versão 0.5? Cole de novo (Copiar código) e em <b>Implantar → Gerenciar implantações → Editar → Nova versão</b>. O link continua o mesmo.</p>
+    <button class="btn small" data-act="testarcaptura">Testar captura (cria um pendente de R$ 0,01)</button>
+  </div>`;
+}
