@@ -1,6 +1,6 @@
 // Offline: the whole app is cached on install and served from the cache.
 // Bump VERSION on every deploy so the phone picks up the new files.
-// Every app on msgabigf.github.io shares one origin (and one CacheStorage),
+// Apps on one github.io address share one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
 const VERSION = `${PREFIX}0.2.0`;

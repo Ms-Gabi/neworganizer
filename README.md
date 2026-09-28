@@ -33,7 +33,7 @@ Never a bank connection, never card or account numbers.
 
 1. Merge this branch into `main`.
 2. **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
-3. The app lives at `https://msgabigf.github.io/organizer/`.
+3. The app lives at `https://ms-gabi.github.io/neworganizer/`.
 
 ## Install on the iPhone
 

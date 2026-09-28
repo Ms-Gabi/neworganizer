@@ -1,7 +1,7 @@
 # Estrutura dos dados
 
 Tudo é um registro com `id`, `kind` e datas de edição, guardado no IndexedDB `gf-organizer`
-(nome próprio: todos os apps em msgabigf.github.io dividem a mesma origem).
+(nome próprio: apps no mesmo endereço github.io dividem a mesma origem).
 
 Campos comuns: `id`, `kind`, `criadoEm`, `editadoEm`, `excluidoEm` (Lixeira, nunca apagado de verdade), `exemplo` (dados de exemplo), `_pendente` (ainda não copiado para a planilha).
 

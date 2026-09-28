@@ -5,7 +5,7 @@
 // The app keeps all records in memory; every change is written here first,
 // marked `_pendente` so a later stage can send it to my Google Sheet.
 
-// Own name: every app on msgabigf.github.io shares one origin, so names must differ.
+// Own name: apps on the same github.io address share one origin, so names must differ.
 const DB_NAME = 'gf-organizer';
 const DB_VERSION = 1;
 export const SCHEMA_VERSION = 1;
