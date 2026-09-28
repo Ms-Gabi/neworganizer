@@ -13,7 +13,20 @@ Goal: understand why I can't save money and where it is going.
 - **Rule:** every recurring cost must fit in the salary. Freelas are for saving: 90% goes to savings by default.
 - Only after the diagnosis: a **suggested budget** based on what really happened.
 
-All data stays on my phone (IndexedDB `gf-organizer`). Later, a copy in one Google Sheet of mine.
+- **Cards:** every bill (open, closed, overdue, paid), the total piled up, "Paguei" to record a payment.
+- **Installments:** the ones already running when I started, and every new one, weighing on the salary of each month its bill is due.
+
+Nothing made up: the app starts empty and the setup asks for my real salary, cards, installments and fixed bills.
+All data stays on my phone (IndexedDB `gf-organizer`), with a copy in one private Google Sheet of mine.
+
+## Connect the Google Sheet (once, on a computer)
+
+1. Create a new, private Google Sheet.
+2. **Extensions → Apps Script**. Paste the code from the app (**Ajustes → Planilha Google → Copiar código**, it already has my secret code).
+3. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Authorize.
+4. Paste the web app URL in the app and tap **Testar e conectar**.
+
+On a new phone: **Log in** on the first screen, with the URL and the secret code (shown in Ajustes).
 Never a bank connection, never card or account numbers.
 
 ## Publish (GitHub Pages)

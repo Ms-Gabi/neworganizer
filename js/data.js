@@ -8,6 +8,8 @@ import { defaultCats, DEFAULT_PAGTOS } from './seed.js';
 export const APP_ID = 'gf-organizer';
 
 const DEFAULT_SETTINGS = {
+  planilhaUrl: '',          // my Apps Script web app (Google Sheet)
+  planilhaSegredo: '',      // secret code that only my sheet knows
   nome: 'Gabi',
   iniciado: false,
   ocultar: false,
@@ -104,7 +106,7 @@ export async function restore(id) {
 export function lixeira() {
   const limite = Date.now() - 30 * 86400000;
   return [...state.recs.values()]
-    .filter(r => r.excluidoEm && Date.parse(r.excluidoEm) > limite && ['lanc', 'parc', 'meta', 'renda', 'fixo'].includes(r.kind))
+    .filter(r => r.excluidoEm && Date.parse(r.excluidoEm) > limite && ['lanc', 'parc', 'meta', 'renda', 'fixo', 'pagfat', 'faturaInicial', 'pagto'].includes(r.kind))
     .sort((a, b) => (a.excluidoEm < b.excluidoEm ? 1 : -1));
 }
 
@@ -118,41 +120,14 @@ export async function setupDefaults() {
   if (novos.length) await saveMany(novos);
 }
 
-// ---------------------------------------------------------------- sample data
-
-// The sample starts its own diagnosis three months ago; the real start date
-// is kept aside and comes back when the sample is removed.
-export async function loadSample(buildSample, inicioExemplo) {
-  await clearSample(false);
-  const recsOut = buildSample({ newId });
-  await saveMany(recsOut.map(r => ({ ...r, exemplo: true })));
-  await saveSettings({ diagnosticoReal: state.settings.diagnosticoInicio, diagnosticoInicio: inicioExemplo });
-}
-
-// Sample records are removed for good (they are never synced).
-export async function clearSample(notify = true) {
-  const ids = [...state.recs.values()].filter(r => r.exemplo).map(r => r.id);
-  for (const id of ids) state.recs.delete(id);
-  await store.recs.deleteMany(ids);
-  if ('diagnosticoReal' in state.settings) {
-    const { diagnosticoReal, ...rest } = state.settings;
-    state.settings = { ...rest, diagnosticoInicio: diagnosticoReal || rest.diagnosticoInicio };
-    await store.kv.set('settings', state.settings);
-  }
-  if (notify) emit();
-  return ids.length;
-}
-
-export function hasSample() { return [...state.recs.values()].some(r => r.exemplo); }
-
 // ---------------------------------------------------------------- validation
 
 // Records that come from outside the phone (backup files now, the sheet
 // later) are untrusted: check every field the screens rely on.
-const KINDS = new Set(['cat', 'lanc', 'parc', 'renda', 'base', 'plano', 'fixo', 'meta', 'pagto']);
+const KINDS = new Set(['cat', 'lanc', 'parc', 'renda', 'base', 'plano', 'fixo', 'meta', 'pagto', 'pagfat', 'faturaInicial']);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const REFS = ['catId', 'fixoId', 'metaId', 'pagto'];
-const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal'];
+const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo'];
@@ -163,7 +138,7 @@ export function validRec(r) {
   if (typeof r.id !== 'string' || !ID.test(r.id) || !KINDS.has(r.kind)) return false;
   for (const k of REFS) if (r[k] != null && !(typeof r[k] === 'string' && ID.test(r[k]))) return false;
   for (const k of INTS) if (r[k] != null && !Number.isSafeInteger(r[k])) return false;
-  if (r.data != null && !(typeof r.data === 'string' && DATE.test(r.data))) return false;
+  for (const k of ['data', 'vence']) if (r[k] != null && !(typeof r[k] === 'string' && DATE.test(r[k]))) return false;
   for (const k of ['mes', 'prazo', 'desde', 'ate', 'quitadoMes']) if (r[k] != null && !(typeof r[k] === 'string' && MONTH.test(r[k]))) return false;
   for (const k of TEXTS) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 200)) return false;
   for (const k of BOOLS) if (r[k] != null && typeof r[k] !== 'boolean') return false;
@@ -181,10 +156,12 @@ export function exportBackup() {
     app: APP_ID,
     schemaVersion: store.SCHEMA_VERSION,
     exportadoEm: nowIso(),
-    settings: { nome: state.settings.nome, diagnosticoInicio: state.settings.diagnosticoInicio },
+    settings: ajustesParaCopia(),
     recs: [...state.recs.values()].map(({ _pendente, ...r }) => r),
   };
 }
+
+export const ajustesParaCopia = () => ({ nome: state.settings.nome, diagnosticoInicio: state.settings.diagnosticoInicio, freelaGuardar: state.settings.freelaGuardar });
 
 // Compare a backup with what is on the phone, without changing anything.
 export function previewBackup(obj) {
@@ -216,6 +193,39 @@ export async function restoreBackup(obj) {
   const patch = {};
   if (typeof s.nome === 'string' && s.nome.trim()) patch.nome = s.nome.trim().slice(0, 20);
   if (!state.settings.diagnosticoInicio && typeof s.diagnosticoInicio === 'string' && DATE.test(s.diagnosticoInicio)) patch.diagnosticoInicio = s.diagnosticoInicio;
+  state.settings = { ...state.settings, ...patch };
+  await store.kv.set('settings', state.settings);
+  emit();
+  return out.length;
+}
+
+// ---------------------------------------------------------------- sheet sync
+
+export const pendentesSync = () => [...state.recs.values()].filter(r => r._pendente);
+
+// Records coming back from my sheet: the most recent edit wins. What was
+// sent and did not change meanwhile stops being pending.
+export async function aplicarSync(enviados, remotos, ajustes) {
+  const out = [];
+  for (const r of remotos || []) {
+    if (!validRec(r)) continue;
+    const cur = state.recs.get(r.id);
+    if (!cur || (r.editadoEm || '') > (cur.editadoEm || '')) out.push({ ...r });
+  }
+  for (const e of enviados) {
+    const cur = state.recs.get(e.id);
+    if (cur && cur._pendente && cur.editadoEm === e.editadoEm) {
+      const { _pendente, ...rest } = cur;
+      out.push(rest);
+    }
+  }
+  for (const r of out) state.recs.set(r.id, r);
+  if (out.length) await store.recs.putMany(out);
+  const patch = { ultimaSync: nowIso() };
+  const a = ajustes || {};
+  if (typeof a.nome === 'string' && a.nome.trim() && !state.settings.nomeDefinido) patch.nome = a.nome.trim().slice(0, 20);
+  if (!state.settings.diagnosticoInicio && typeof a.diagnosticoInicio === 'string' && DATE.test(a.diagnosticoInicio)) patch.diagnosticoInicio = a.diagnosticoInicio;
+  if (state.settings.freelaGuardar == null && Number.isSafeInteger(a.freelaGuardar)) patch.freelaGuardar = a.freelaGuardar;
   state.settings = { ...state.settings, ...patch };
   await store.kv.set('settings', state.settings);
   emit();

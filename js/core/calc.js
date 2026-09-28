@@ -116,6 +116,8 @@ export function pendentes(ix) {
 
 // Every installment of a parceled purchase, with the month it counts in.
 // `dia` is the date it counts on (moves with quitar antecipado).
+// `anterior`: paid before I started using the app (jaPagas); it never
+// counts as spending nor enters a card bill.
 export function parcelasDe(p) {
   const amounts = installments(p.valorTotal, p.n);
   const start = monthOf(p.data);
@@ -126,13 +128,31 @@ export function parcelasDe(p) {
     return {
       parcId: p.id, i: i + 1, n: p.n, valor, mes, data,
       dia: mes === natural ? data : dateIn(mes, dayOf(p.data)),
-      catId: p.catId, pagto: p.pagto, obs: p.obs,
+      catId: p.catId, pagto: p.pagto, obs: p.obs, anterior: i < (p.jaPagas || 0),
     };
   });
 }
 
+export const parcelasAtivas = (p) => parcelasDe(p).filter(x => !x.anterior);
+
+// An installment plan that was already running before the app: n in total,
+// `faltam` still to come after the bill that is open today. The first one to
+// come lands in the next card bill (or next month, without a card).
+export function parcelamentoExistente({ valorParcela, n, faltam, cartao, hoje }) {
+  const jaPagas = Math.max(0, Math.min(n, n - faltam));
+  let proxima;
+  if (cartao?.fechamento && cartao?.vencimento) {
+    const aberta = faturaDe(hoje, cartao.fechamento, cartao.vencimento);
+    proxima = fechamentoDe(addMonths(monthOf(aberta), 1), cartao.fechamento, cartao.vencimento);
+  } else {
+    proxima = dateIn(addMonths(monthOf(hoje), 1), dayOf(hoje));
+  }
+  const data = dateIn(addMonths(monthOf(proxima), -jaPagas), dayOf(proxima));
+  return { valorTotal: valorParcela * n, n, jaPagas, data };
+}
+
 export function parcelasDoMes(ix, mes) {
-  const itens = list(ix, 'parc').flatMap(parcelasDe).filter(x => x.mes === mes);
+  const itens = list(ix, 'parc').flatMap(parcelasAtivas).filter(x => x.mes === mes);
   return { itens, total: sum(itens) };
 }
 
@@ -141,6 +161,21 @@ function fixoAtivo(f, mes) {
   if (f.desde && mes < f.desde) return false;
   if (f.ate && mes > f.ate) return false;
   return true;
+}
+
+// Installments by the month the money leaves: on a card, the month its bill
+// is due; without a card (boleto, carnê), its own month. This is what limits
+// the salary of each coming month.
+export function mesDePagamento(ix, x) {
+  const c = x.pagto ? ix.byId.get(x.pagto) : null;
+  if (c && c.tipo === 'credito' && c.fechamento && c.vencimento) return monthOf(faturaDe(x.data, c.fechamento, c.vencimento));
+  return x.mes;
+}
+
+export function parcelasAPagar(ix, mes, extra = null) {
+  const planos = extra ? [...list(ix, 'parc'), extra] : list(ix, 'parc');
+  const itens = planos.flatMap(parcelasAtivas).filter(x => mesDePagamento(ix, x) === mes);
+  return { itens, total: sum(itens) };
 }
 
 export const fixosAtivos = (ix, mes) => list(ix, 'fixo').filter(f => fixoAtivo(f, mes));
@@ -184,7 +219,7 @@ export function gastosEntre(ix, de, ate) {
     out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
-    for (const x of parcelasDe(p)) {
+    for (const x of parcelasAtivas(p)) {
       if (x.dia < de || x.dia > ate) continue;
       out.push({ id: p.id, _k: 'parc', valor: x.valor, data: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, grupo: 'parcela' });
     }
@@ -336,7 +371,7 @@ export function assinaturas(ix, mes) {
 export function coberturaBase(ix, mes, hoje) {
   const base = baseDe(ix, mes);
   const fixos = fixosDoMes(ix, mes);
-  const parcelas = parcelasDoMes(ix, mes);
+  const parcelas = parcelasAPagar(ix, mes);
   const recorrente = fixos.total + parcelas.total;
   const rendas = rendasDoMes(ix, mes);
   const gastos = resumoDoMes(ix, mes, hoje).total;
@@ -380,7 +415,7 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
     .sort((a, b) => b.real - a.real);
   const base = baseDe(ix, mes);
   const fixos = fixosDoMes(ix, mes).total;
-  const parcelas = parcelasDoMes(ix, mes).total;
+  const parcelas = parcelasAPagar(ix, mes).total;
   const variavel = sum(rows, r => r.sugestao);
   const realVariavel = sum(rows, r => r.real);
   return {
@@ -449,33 +484,134 @@ export function faturaDe(date, fechamento, vencimento) {
   return dateIn(dueMonth, vencimento);
 }
 
-// Money that must still be in the bank for open card bills.
-export function faturasAbertas(ix, hoje) {
-  const cartoes = list(ix, 'pagto').filter(p => p.tipo === 'credito' && p.fechamento && p.vencimento);
-  const out = [];
-  for (const c of cartoes) {
-    const bills = new Map();
-    const add = (data, valor) => {
-      const due = faturaDe(data, c.fechamento, c.vencimento);
-      if (due < hoje) return;
-      bills.set(due, (bills.get(due) || 0) + valor);
-    };
-    for (const l of list(ix, 'lanc')) if (l.pagto === c.id && !l.pendente) add(l.data, l.valor);
-    for (const p of list(ix, 'parc').filter(p => p.pagto === c.id)) for (const x of parcelasDe(p)) add(x.data, x.valor);
-    for (const [vence, total] of [...bills.entries()].sort()) out.push({ cartao: c, vence, total });
-  }
-  return out.sort((a, b) => (a.vence < b.vence ? -1 : 1));
+// The closing day of the bill that is due on `vence`.
+export function fechamentoDe(venceMes, fechamento, vencimento) {
+  const m = monthOf(`${venceMes}-01`);
+  return dateIn(vencimento > fechamento ? m : addMonths(m, -1), fechamento);
 }
 
-// How much of each coming month is already committed by the salary.
-export function proximosMeses(ix, desde, n = 6) {
+// Every bill of one card: purchases (installments land on the bill of their
+// own date), the starting balance typed at setup, and what I paid.
+// status: 'paga' | 'atrasada' (due date passed, not fully paid) |
+//         'fechada' (closed, waiting to be paid) | 'aberta' (still taking purchases) | 'futura'
+export function faturasDoCartao(ix, cartao, hoje) {
+  const bills = new Map();
+  // the open bill always exists, even before the first purchase
+  const bill = (vence) => {
+    let b = bills.get(vence);
+    if (!b) {
+      const fecha = fechamentoDe(monthOf(vence), cartao.fechamento, cartao.vencimento);
+      b = { cartao, vence, fecha, compras: 0, inicial: 0, pago: 0, itens: [], pagamentos: [] };
+      bills.set(vence, b);
+    }
+    return b;
+  };
+  const due = (data) => faturaDe(data, cartao.fechamento, cartao.vencimento);
+  for (const l of list(ix, 'lanc')) {
+    if (l.pagto !== cartao.id || l.pendente || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
+    const b = bill(due(l.data));
+    b.compras += l.valor;
+    b.itens.push({ id: l.id, _k: 'lanc', data: l.data, valor: l.valor, obs: l.obs, catId: l.catId });
+  }
+  for (const p of list(ix, 'parc').filter(p => p.pagto === cartao.id)) {
+    for (const x of parcelasAtivas(p)) {
+      const b = bill(due(x.data));
+      b.compras += x.valor;
+      b.itens.push({ id: p.id, _k: 'parc', data: x.data, valor: x.valor, obs: p.obs, catId: p.catId, i: x.i, n: x.n });
+    }
+  }
+  for (const f of list(ix, 'faturaInicial').filter(f => f.pagto === cartao.id)) bill(f.vence).inicial += f.valor;
+  for (const pg of list(ix, 'pagfat').filter(f => f.pagto === cartao.id)) { const b = bill(pg.vence); b.pago += pg.valor; b.pagamentos.push(pg); }
+  bill(faturaDe(hoje, cartao.fechamento, cartao.vencimento));
+  return [...bills.values()].map(b => {
+    const total = b.compras + b.inicial;
+    const falta = Math.max(0, total - b.pago);
+    let status;
+    if (total > 0 && falta === 0) status = 'paga';
+    else if (hoje > b.vence) status = falta > 0 ? 'atrasada' : 'paga';
+    else if (hoje > b.fecha) status = 'fechada';
+    else if (b.vence === faturaDe(hoje, cartao.fechamento, cartao.vencimento)) status = 'aberta';
+    else status = 'futura';
+    b.itens.sort((x, y) => (x.data < y.data ? 1 : -1));
+    return { ...b, total, falta, status };
+  }).sort((x, y) => (x.vence < y.vence ? -1 : 1));
+}
+
+export const cartoes = (ix) => list(ix, 'pagto').filter(p => p.tipo === 'credito' && p.fechamento && p.vencimento && !p.arquivado);
+
+// The pile of card bills: everything I still owe on every card, what is
+// overdue, and how much each coming month's bills take from the salary.
+export function faturasResumo(ix, hoje, meses = 12) {
+  const porCartao = cartoes(ix).map(c => {
+    const fs = faturasDoCartao(ix, c, hoje);
+    const abertas = fs.filter(f => f.falta > 0);
+    return {
+      cartao: c, faturas: fs,
+      atual: fs.find(f => f.status === 'aberta') || null,
+      aPagar: fs.filter(f => f.status === 'fechada' || f.status === 'atrasada'),
+      deve: sum(abertas, f => f.falta),
+      atrasado: sum(fs.filter(f => f.status === 'atrasada'), f => f.falta),
+    };
+  });
+  const mes0 = monthOf(hoje);
+  const porMes = [];
+  for (let i = 0; i < meses; i++) {
+    const mes = addMonths(mes0, i);
+    const base = baseDe(ix, mes);
+    const total = sum(porCartao.flatMap(c => c.faturas.filter(f => monthOf(f.vence) === mes && f.status !== 'paga')), f => f.falta);
+    porMes.push({ mes, total, base, pct: base > 0 ? Math.round((total * TOTAL_BPS) / base) : null });
+  }
+  return {
+    porCartao, porMes,
+    deve: sum(porCartao, c => c.deve),
+    atrasado: sum(porCartao, c => c.atrasado),
+    parcelasFuturas: sum(list(ix, 'parc').flatMap(parcelasAtivas).filter(x => x.mes > mes0)),
+  };
+}
+
+// Every installment plan still running: which one is next, how many are
+// left, how much is still to pay and when it ends.
+export function parcelamentosAtivos(ix, hoje) {
+  const mes0 = monthOf(hoje);
+  return list(ix, 'parc').map(p => {
+    const todas = parcelasDe(p);
+    const futuras = todas.filter(x => !x.anterior && x.mes >= mes0);
+    if (!futuras.length) return null;
+    const doMes = futuras.find(x => x.mes === mes0);
+    return {
+      parc: p, valorMes: futuras[0].valor, atual: (doMes || futuras[0]).i, n: p.n,
+      restantes: futuras.length, falta: sum(futuras), termina: futuras[futuras.length - 1].mes,
+    };
+  }).filter(Boolean).sort((a, b) => (a.termina < b.termina ? -1 : 1));
+}
+
+// How much of each coming month is already taken from the salary by fixed
+// bills and installments: the limit every installment puts on its months.
+// `extra` simulates a new installment plan before saving it.
+export function proximosMeses(ix, desde, n = 12, extra = null) {
+  const extraPorMes = new Map();
+  if (extra) for (const x of parcelasAtivas(extra)) { const m = mesDePagamento(ix, x); extraPorMes.set(m, (extraPorMes.get(m) || 0) + x.valor); }
+  // what was already on the cards when I started, still unpaid: it comes out
+  // of the salary of the month it is due (overdue ones: right now)
+  const antigasPorMes = new Map();
+  const hoje = `${desde}-01`;
+  for (const c of cartoes(ix)) {
+    for (const f of faturasDoCartao(ix, c, hoje)) {
+      const v = Math.min(f.inicial, f.falta);
+      if (v <= 0) continue;
+      const m = monthOf(f.vence) < desde ? desde : monthOf(f.vence);
+      antigasPorMes.set(m, (antigasPorMes.get(m) || 0) + v);
+    }
+  }
   const out = [];
   for (let i = 0; i < n; i++) {
     const mes = addMonths(desde, i);
     const base = baseDe(ix, mes);
     const fixos = fixosDoMes(ix, mes).total;
-    const parcelas = parcelasDoMes(ix, mes).total;
-    out.push({ mes, base, fixos, parcelas, livre: base - fixos - parcelas });
+    const parcelas = parcelasAPagar(ix, mes).total + (extraPorMes.get(mes) || 0);
+    const antigas = antigasPorMes.get(mes) || 0;
+    const livre = base - fixos - parcelas - antigas;
+    out.push({ mes, base, fixos, parcelas, antigas, novo: extraPorMes.get(mes) || 0, livre, pct: base > 0 ? Math.round(((fixos + parcelas + antigas) * TOTAL_BPS) / base) : null, estoura: base > 0 && livre < 0 });
   }
   return out;
 }

@@ -12,7 +12,7 @@ import { barChart } from './chart.js';
 import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA } from './views.js';
 import { metaArt, moneyInput } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
-import { buildSample, inicioExemplo } from '../sample.js';
+import { setupStep, planilhaPassos, segredoInfo } from './cartoes.js';
 
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthEn = (mes) => MESES_EN[Number(mes.slice(5, 7)) - 1];
@@ -51,48 +51,26 @@ export function welcome(ctx) {
         <div class="dots"><i class="on"></i><i></i><i></i></div>
         <div class="actions stack-sm">
           <button class="btn" data-act="setup" data-v="nome">Get started</button>
-          <label class="btn ghost">I have a backup<input type="file" id="wl-file" accept="application/json,.json" hidden></label>
+          <button class="btn ghost" data-act="entrar">Log in</button>
         </div>
       </div>`,
-      mount(root) { $('#wl-file', root)?.addEventListener('change', (e) => restoreFromFile(e, ctx, true)); },
     };
   }
+  if (step !== 'nome') return setupStep(ctx, step);
   if (step === 'nome') {
     return {
       nav: false,
       html: `<div class="stack" style="padding-top:36px">
-        <div class="dots" style="justify-content:flex-start"><i></i><i class="on"></i><i></i></div>
+        <div class="dots" style="justify-content:flex-start"><i class="on"></i><i></i><i></i><i></i><i></i></div>
         <h1 class="h1">Primeiro, o básico</h1>
+        <p class="ink2">Só números reais seus. Nos próximos 30 dias você registra tudo, sem orçamento e sem culpa; depois o app mostra para onde o dinheiro vai.</p>
         <div class="field"><label for="st-nome">Como você quer ser chamada?</label><input class="input" id="st-nome" maxlength="20" value="${esc(D.nome())}"></div>
-        <div class="field"><label for="st-base">Seu salário por mês <span class="muted">(opcional)</span></label>${moneyInput('st-base', null, { big: false })}
+        <div class="field"><label for="st-base">Seu salário por mês</label>${moneyInput('st-base', C.baseDe(D.ix(), thisMonth()) || null, { big: false })}
           <span class="hint">Só o que cai todo mês, sem freelas. As contas fixas precisam caber aqui.</span></div>
         <button class="btn" data-act="setupNome">Continuar</button>
       </div>`,
     };
   }
-  return {
-    nav: false,
-    html: `<div class="stack" style="padding-top:36px">
-      <div class="dots" style="justify-content:flex-start"><i></i><i></i><i class="on"></i></div>
-      <h1 class="h1">Seu mês de diagnóstico</h1>
-      <p class="ink2">Nos próximos 30 dias você só registra tudo, sem orçamento e sem culpa. Cada cafezinho, cada delivery, cada app.</p>
-      <div class="card stack-sm">
-        <div class="row">${icon('search')}<span>Os pequenos gastos que se repetem</span></div>
-        <div class="row">${icon('repeat')}<span>Todas as suas assinaturas</span></div>
-        <div class="row">${icon('chart')}<span>Fixos x variáveis e o custo por dia</span></div>
-        <div class="row">${icon('piggy')}<span>Quanto sobrou de verdade em cada mês</span></div>
-        <div class="row">${icon('target')}<span>Depois: um orçamento baseado no que aconteceu</span></div>
-      </div>
-      <button class="btn" data-act="comecar" data-v="zero">Começar o diagnóstico hoje</button>
-      <button class="btn outline" data-act="comecar" data-v="exemplo">Ver antes com dados de exemplo</button>
-      <p class="hint">Tudo fica só neste celular. Nada de banco conectado, nunca número de cartão ou conta.</p>
-    </div>`,
-  };
-}
-
-export async function loadSampleData() {
-  const ix = D.ix();
-  await D.loadSample(({ newId }) => buildSample({ newId, cats: ix.cat || [], pagtos: ix.pagto || [] }), inicioExemplo());
 }
 
 export async function restoreFromFile(e, ctx, first = false) {
@@ -131,6 +109,9 @@ function periodoHome(p, hoje) {
     return { de, ate: hoje, mes, label: hoje.slice(0, 4), cmp: { agora, antes, diff: agora - antes, pct: antes > 0 ? Math.round(((agora - antes) * TOTAL_BPS) / antes) : null }, sub: 'last year' };
   }
   const r = C.periodoDoMes(mes, hoje);
+  // the first month counts from the day I started recording
+  const ini = D.settings().diagnosticoInicio;
+  if (ini && ini > r.de && ini <= hoje) r.de = ini;
   return { ...r, mes, label: monthEn(mes), cmp: C.comparar(D.ix(), mes, hoje), sub: 'last month' };
 }
 
@@ -162,6 +143,9 @@ export function inicio(ctx) {
   const cob = C.coberturaBase(ix, mes, hoje);
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
+  const fr = C.faturasResumo(ix, hoje, 1);
+  const proxFat = fr.porCartao.flatMap(c => c.faturas.filter(f => f.falta > 0 && f.status !== 'futura' && f.status !== 'aberta'))
+    .sort((a, b) => (a.vence < b.vence ? -1 : 1))[0];
 
   const avisos = [];
   const pend = C.pendentes(ix);
@@ -222,6 +206,11 @@ export function inicio(ctx) {
         <div class="t3 sav"><div class="l">Savings</div><div class="n ${r.sobrou < 0 ? 'bad' : ''}">${money(r.sobrou, { short: true })}</div></div>
       </div>
       ${cobCard}
+      ${fr.porCartao.length ? `<button class="card tight" data-act="go" data-to="#/cartoes" style="width:100%;text-align:left">
+        <div class="row between"><b>Card bills piled up</b>${fr.atrasado ? '<span class="tag bad">overdue</span>' : icon('right', 'chev')}</div>
+        <div class="mid ${fr.atrasado ? 'bad' : ''}" style="margin:6px 0 2px">${money(fr.deve)}</div>
+        <div class="small ink2">${proxFat ? `Next: ${money(proxFat.falta)} on ${esc(proxFat.cartao.nome)}, due ${esc(fmtDate(proxFat.vence))}` : 'Nothing to pay right now.'}</div>
+      </button>` : ''}
       ${orc ? `<button class="card tight" data-act="go" data-to="#/orcamento" style="width:100%;text-align:left">
         <div class="row between"><b>Budget for ${esc(monthEn(mes))}</b>${icon('right', 'chev')}</div>
         <div style="margin:10px 0 6px">${bar(orc.gasto, orc.limite, { lg: true })}</div>
@@ -600,6 +589,7 @@ export function orcamentoScreen(ctx) {
   const hoje = today();
   const mes = ctx.state.mes || thisMonth();
   const o = C.orcamentoDoMes(ix, mes, hoje);
+  const cob = C.coberturaBase(ix, mes, hoje);
   const html = `${topbar('Orçamento')}
     ${monthPicker(mes)}
     <div class="stack">
@@ -608,6 +598,13 @@ export function orcamentoScreen(ctx) {
           <div class="big ${o.resta < 0 ? 'bad' : ''}">${money(o.resta)}</div>
           ${bar(o.gasto, o.limite, { lg: true })}
           <div class="row between small ink2" style="margin-top:8px"><span>Gasto ${money(o.gasto)}</span><span>de ${money(o.limite)}</span></div>
+        </div>
+        <div class="card"><div class="card-title"><h3>O mês</h3></div>
+          <div class="kv"><span>Salário</span><span>${money(cob.base)}</span></div>
+          <div class="kv"><span>Contas fixas e assinaturas</span><span>- ${money(cob.fixos)}</span></div>
+          <div class="kv"><span>Parcelas deste mês</span><span>- ${money(cob.parcelas)}</span></div>
+          <div class="kv"><span>Dia a dia (orçamento)</span><span>- ${money(o.limite)}</span></div>
+          <div class="kv total"><span>Para guardar</span><span class="${cob.sobra - o.limite < 0 ? 'bad' : 'good'}">${money(cob.sobra - o.limite)}</span></div>
         </div>
         <div class="card"><div class="list">${o.rows.map(r => `<button class="catrow" data-act="vercat" data-id="${r.catId}">
           ${catIcon(r.cat)}<div class="name"><span>${esc(r.cat?.nome || 'Categoria apagada')}</span></div>
@@ -635,17 +632,17 @@ export function mais() {
       <div class="card tight"><div class="list">
         ${it('#/diagnostico', 'search', 'Diagnóstico', 'Gotinhas, assinaturas, fixos x variáveis, quanto sobrou')}
         ${it('#/orcamento', 'chart', 'Orçamento', 'Depois do diagnóstico')}
+        ${it('#/metas', 'heart', 'Metas', 'Viagem, reserva, apartamento...')}
         ${it('#/pendentes', 'inbox', 'Pendentes', pend ? `${pend} para classificar` : 'Nada pendente')}
       </div></div>
       <div class="card tight"><div class="list">
         ${it('#/renda', 'coins', 'Salário e freelas', 'Recebi, salário e regra do freela')}
         ${it('#/fixos', 'receipt', 'Contas fixas e assinaturas', 'Checklist do mês')}
-        ${it('#/faturas', 'card', 'Dinheiro para as faturas', 'O que ainda precisa estar na conta')}
         ${it('#/categorias', 'list', 'Categorias', 'O que é fixo, o que é extra')}
       </div></div>
       <div class="card tight"><div class="list">
         ${it('#/lixeira', 'trash', 'Lixeira', 'Apagados nos últimos 30 dias')}
-        ${it('#/ajustes', 'gear', 'Ajustes', 'Nome, formas de pagamento, backup, exemplo')}
+        ${it('#/ajustes', 'gear', 'Ajustes', 'Nome, planilha Google, formas de pagamento, backup')}
       </div></div>
     </div>`;
   return { html };
@@ -724,25 +721,6 @@ export function fixosScreen(ctx) {
   return { html };
 }
 
-// ================================================================ Faturas
-
-export function faturasScreen() {
-  const ix = D.ix();
-  const f = C.faturasAbertas(ix, today());
-  const semDias = (ix.pagto || []).filter(p => p.tipo === 'credito' && (!p.fechamento || !p.vencimento));
-  const html = `${topbar('Dinheiro para as faturas')}
-    <div class="stack">
-      <p class="small ink2" style="margin:0">Gastos no cartão contam no dia da compra, mas o dinheiro só sai quando a fatura vence. Isto é o que ainda precisa estar na conta.</p>
-      ${semDias.length ? notice(`Informe o dia de fechamento e de vencimento de <b>${esc(semDias.map(p => p.nome).join(', '))}</b> em Ajustes.`, { ic: 'card', kind: 'warn', act: 'go', data: 'data-to="#/ajustes"' }) : ''}
-      ${f.length ? f.map(x => `<div class="card tight row">
-        <div class="icirc">${icon('card')}</div>
-        <div class="grow"><b>${esc(x.cartao.nome)}</b><div class="small ink2">vence ${esc(fmtDate(x.vence))}</div></div>
-        <div class="mid">${money(x.total)}</div></div>`).join('') : '<div class="empty">Nenhuma fatura aberta com dias configurados.</div>'}
-      ${f.length ? `<div class="row between"><b>Total a reservar</b><b>${money(f.reduce((a, x) => a + x.total, 0))}</b></div>` : ''}
-    </div>`;
-  return { html };
-}
-
 // ================================================================ Categorias
 
 export function categoriasScreen() {
@@ -808,7 +786,7 @@ export function ajustesScreen(ctx) {
       <div class="card stack">
         <div class="row between"><h3 class="h3">Como pagou</h3><button class="link" data-act="novopagto">${icon('plus')} Novo</button></div>
         <p class="small ink2" style="margin:0">Só apelidos. Nunca número de cartão ou conta.</p>
-        <div class="list">${pagtos.map(p => `<button class="item" data-act="editpagto" data-id="${p.id}"><div class="icirc sm">${icon(p.tipo === 'pix' ? 'bolt' : p.tipo === 'dinheiro' ? 'coins' : 'card')}</div>
+        <div class="list">${pagtos.map(p => `<button class="item" data-act="${p.tipo === 'credito' ? 'editcartao' : 'editpagto'}" data-id="${p.id}"><div class="icirc sm">${icon(p.tipo === 'pix' ? 'bolt' : p.tipo === 'dinheiro' ? 'coins' : 'card')}</div>
           <div class="grow"><div class="t">${esc(p.nome)}</div><div class="s">${esc({ credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' }[p.tipo] || '')}${p.tipo === 'credito' ? (p.fechamento ? ` · fecha dia ${p.fechamento}, vence dia ${p.vencimento}` : ' · sem dias de fatura') : ''}</div></div>${icon('right', 'chev')}</button>`).join('')}</div>
       </div>
       <div class="card stack">
@@ -817,20 +795,15 @@ export function ajustesScreen(ctx) {
         <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-v="${k}">${l}</button>`).join('')}</div>
       </div>
       <div class="card stack">
-        <h3 class="h3">Dados de exemplo</h3>
-        <p class="small ink2" style="margin:0">Três meses fictícios para testar. Apagar o exemplo remove só ele e devolve a data real do seu diagnóstico.</p>
-        <div class="btns"><button class="btn outline small" data-act="exemplo">Carregar exemplo</button><button class="btn outline small" data-act="apagarexemplo" ${D.hasSample() ? '' : 'disabled'}>Apagar exemplo</button></div>
-      </div>
-      <div class="card stack">
         <h3 class="h3">Backup</h3>
         <p class="small ink2" style="margin:0">Tudo fica só neste celular. Apagar o ícone do app apaga os dados, então baixe um backup de vez em quando e guarde num lugar privado.</p>
         <div class="btns"><button class="btn outline small" data-act="backup">${icon('download')} JSON</button><button class="btn outline small" data-act="csv">${icon('download')} CSV</button></div>
         <label class="btn outline small" style="width:100%">${icon('upload')} Restaurar backup<input type="file" id="aj-file" accept="application/json,.json" hidden></label>
       </div>
-      <div class="card stack">
-        <h3 class="h3">Planilha Google</h3>
-        <p class="small ink2" style="margin:0">A cópia na sua planilha chega numa próxima etapa. Nenhum banco conectado, nunca.</p>
-      </div>
+      <h3 class="h3" style="margin-top:22px">Planilha Google</h3>
+      ${planilhaPassos(s)}
+      ${segredoInfo(s)}
+      <p class="hint">Nenhum banco conectado, nunca.</p>
       <button class="btn danger" data-act="apagartudo">Apagar tudo deste celular</button>
       <p class="hint center">GF Finance Tracker · versão ${esc(ctx.version)}</p>
     </div>`;

@@ -4,6 +4,8 @@ import * as D from './data.js';
 import * as C from './core/calc.js';
 import * as S from './ui/screens.js';
 import * as F from './ui/forms.js';
+import * as K from './ui/cartoes.js';
+import * as Sync from './sync.js';
 import { thisMonth, today, fmtDate } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
@@ -12,7 +14,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.2.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -29,6 +31,8 @@ const ctx = {
 const ROUTES = {
   inicio: () => S.inicio(ctx),
   lancamentos: () => S.lancamentos(ctx),
+  cartoes: () => K.cartoesScreen(ctx),
+  fatura: (id) => K.faturaScreen(ctx, id),
   metas: () => S.metasScreen(ctx),
   meta: (id) => S.metaScreen(ctx, id),
   mais: () => S.mais(ctx),
@@ -37,12 +41,11 @@ const ROUTES = {
   pendentes: () => S.pendentesScreen(ctx),
   renda: () => S.rendaScreen(ctx),
   fixos: () => S.fixosScreen(ctx),
-  faturas: () => S.faturasScreen(ctx),
   categorias: () => S.categoriasScreen(ctx),
   lixeira: () => S.lixeiraScreen(ctx),
   ajustes: () => S.ajustesScreen(ctx),
 };
-const TABS = { inicio: 'inicio', lancamentos: 'lancamentos', metas: 'metas', meta: 'metas' };
+const TABS = { inicio: 'inicio', lancamentos: 'lancamentos', cartoes: 'cartoes', fatura: 'cartoes' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '') || 'inicio';
@@ -56,6 +59,7 @@ function render() {
   const s = D.settings();
   document.body.classList.toggle('ocultar', !!s.ocultar);
   const route = parseHash();
+  if (s.iniciado) state.setup = 'intro';
   const out = !s.iniciado ? S.welcome(ctx) : (ROUTES[route.name] || ROUTES.inicio)(route.id);
   const key = `${s.iniciado}/${route.name}/${route.id || ''}`;
   const keepScroll = key === lastRoute;
@@ -77,7 +81,7 @@ function renderNav() {
     <a href="#/inicio" data-tab="inicio">${icon('home')}Início</a>
     <a href="#/lancamentos" data-tab="lancamentos">${icon('list')}Lançamentos</a>
     <button class="fab" data-act="add" aria-label="Novo lançamento">${icon('plus')}</button>
-    <a href="#/metas" data-tab="metas">${icon('heart')}Metas</a>
+    <a href="#/cartoes" data-tab="cartoes">${icon('card')}Cartões</a>
     <a href="#/mais" data-tab="mais">${icon('dots')}Mais</a>
   </div>`;
 }
@@ -170,18 +174,6 @@ onAct(document.body, {
     }
   },
   tema: (d) => { D.saveSettings({ tema: d.v }); applyTheme(); },
-  exemplo: async () => {
-    if (await confirmSheet('Carregar dados de exemplo?', 'Três meses fictícios. Os seus dados reais continuam, e "Apagar exemplo" remove só o que for de exemplo.', { ok: 'Carregar' })) {
-      await S.loadSampleData();
-      toast('Exemplo carregado');
-    }
-  },
-  apagarexemplo: async () => {
-    if (await confirmSheet('Apagar dados de exemplo?', 'Remove só o que foi criado pelo exemplo.', { ok: 'Apagar exemplo', danger: true })) {
-      const n = await D.clearSample();
-      toast(`${n} registros de exemplo apagados`);
-    }
-  },
   backup: () => download(`gf-finance-backup-${today()}.json`, JSON.stringify(D.exportBackup(), null, 1), 'application/json'),
   csv: () => download(`gf-finance-${today()}.csv`, csv(), 'text/csv;charset=utf-8'),
   apagartudo: async () => {
@@ -191,24 +183,56 @@ onAct(document.body, {
       ctx.go('#/inicio');
     }
   },
-  // setup
-  setup: (d) => { state.setup = d.v; render(); },
+  // cards, bills, installments
+  novocartao: () => K.cartaoForm(ctx),
+  editcartao: (d) => K.cartaoForm(ctx, D.get(d.id)),
+  pagarfatura: (d) => K.pagarFaturaSheet(ctx, d.id, d.vence),
+  saldoinicial: (d) => K.saldoInicialSheet(ctx, d.id, d.vence),
+  apagarpagfat: async (d) => {
+    if (await confirmSheet('Desfazer este pagamento?', 'A fatura volta a mostrar o valor em aberto.', { ok: 'Desfazer', danger: true })) await D.remove(d.id);
+  },
+  parcexistente: () => K.parcExistenteForm(ctx),
+  // Google Sheet
+  copiarcodigo: () => K.copiarCodigo(),
+  conectar: () => K.conectar(view),
+  sincronizar: async () => {
+    try { const r = await Sync.sincronizar(); toast(r.pulado ? 'Sem internet agora. Copio quando voltar.' : 'Planilha em dia'); } catch (e) { toast(e.message); }
+  },
+  desconectar: async () => {
+    if (await confirmSheet('Desconectar a planilha?', 'Os dados continuam no celular e na planilha. Só param de ser copiados.', { ok: 'Desconectar' })) await D.saveSettings({ planilhaUrl: '' });
+  },
+  copiarsegredo: async () => {
+    try { await navigator.clipboard.writeText(D.settings().planilhaSegredo); toast('Código secreto copiado'); } catch (e) { document.getElementById('aj-seg')?.select(); }
+  },
+  entrar: () => K.entrarSheet(ctx, (e) => {
+    if (e?.target?.files) S.restoreFromFile(e, ctx, true);
+    else ctx.go('#/inicio');
+  }),
+  // setup: my real data, step by step
+  setup: async (d) => {
+    if (d.v === 'fim') {
+      await D.setupDefaults();
+      if (!D.settings().diagnosticoInicio) await D.saveSettings({ diagnosticoInicio: today() });
+      await D.saveSettings({ iniciado: true });
+      requestPersistence();
+      Sync.sincronizar().catch(() => {});
+      ctx.go('#/inicio');
+      return;
+    }
+    state.setup = d.v;
+    render();
+  },
   setupNome: async () => {
     const nome = document.getElementById('st-nome').value.trim().slice(0, 20) || 'Gabi';
     const base = parseMoney(document.getElementById('st-base').value);
-    await D.saveSettings({ nome });
+    await D.saveSettings({ nome, nomeDefinido: true });
     await D.setupDefaults();
-    if (base && base > 0 && !(D.ix().base || []).length) await D.save({ kind: 'base', mes: thisMonth(), valor: base });
-    state.setup = 'diag';
+    if (base && base > 0) {
+      const old = (D.ix().base || []).find(b => b.mes === thisMonth());
+      await D.save({ ...(old || { kind: 'base', mes: thisMonth() }), valor: base });
+    }
+    state.setup = 'cartoes';
     render();
-  },
-  comecar: async (d) => {
-    await D.setupDefaults();
-    if (!D.settings().diagnosticoInicio) await D.saveSettings({ diagnosticoInicio: today() });
-    if (d.v === 'exemplo') await S.loadSampleData();
-    await D.saveSettings({ iniciado: true });
-    requestPersistence();
-    ctx.go('#/inicio');
   },
 });
 
@@ -251,9 +275,16 @@ let pendingRender = false;
   if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
   applyTheme();
   renderNav();
-  D.subscribe(() => { if (!sheetOpen()) render(); else pendingRender = true; });
+  D.subscribe(() => {
+    if (!sheetOpen()) render(); else pendingRender = true;
+    if (D.settings().planilhaUrl && !D.settings().syncErro && D.pendentesSync().length) Sync.agendar();
+  });
   render();
   registerSW();
+  // copy to my sheet: now, when the internet comes back, and when the app comes back to the front
+  Sync.sincronizar().catch(() => {});
+  window.addEventListener('online', () => Sync.sincronizar().catch(() => {}));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.agendar(1500); });
 })();
 
 // re-render after a sheet closes if data changed while it was open

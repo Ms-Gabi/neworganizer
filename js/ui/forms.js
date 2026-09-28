@@ -3,7 +3,7 @@
 import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import { parseMoney, fmtMoney, fmtMoneyPlain, installments, fmtPct, TOTAL_BPS } from '../core/money.js';
-import { today, addDays, monthOf, addMonths, fmtMonthShort, thisMonth, dateIn } from '../core/dates.js';
+import { today, addDays, monthOf, addMonths, fmtMonthShort, fmtDate, thisMonth, dateIn } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, $, $$ } from './dom.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
@@ -120,7 +120,7 @@ export function quickAdd(ctx, preset = {}) {
         <label class="switch"><span>Parcelado?</span><input type="checkbox" id="qa-parc" ${st.parcelado ? 'checked' : ''} ${isParc ? 'disabled' : ''}></label>
         ${st.parcelado ? `<div class="field"><span class="lbl">Número de parcelas (o valor acima é o total)</span>
           <input class="input" id="qa-n" inputmode="numeric" value="${st.n}"></div>
-          ${parcs ? `<div class="notice">${icon('calendar')}<div>Isso compromete <b>${money(parcs[1] ?? parcs[0])} por mês</b> do seu salário até <b>${esc(fmtMonthShort(addMonths(monthOf(st.data), st.n - 1)))}</b>.</div></div>` : ''}` : ''}` : ''}
+          ${parcs ? impactoParcelas(ix, { id: '_novo', valorTotal: v, n: st.n, data: st.data, pagto: st.pagto }) : ''}` : ''}` : ''}
     `;
   }
   render();
@@ -223,6 +223,24 @@ export function quickAdd(ctx, preset = {}) {
     if (!editing) toast('Salvo', { action: 'Desfazer', onAction: () => D.remove(saved.id), ms: 5000 });
     else toast('Alterado');
   });
+}
+
+// A new installment plan limits every month it touches: show the tightest one.
+function impactoParcelas(ix, plano) {
+  const parcs = installments(plano.valorTotal, plano.n);
+  const meses = C.proximosMeses(ix, monthOf(plano.data), plano.n, plano);
+  const comBase = meses.filter(m => m.base > 0);
+  const pior = comBase.slice().sort((a, b) => a.livre - b.livre)[0];
+  const cartao = D.get(plano.pagto);
+  const fat = cartao?.tipo === 'credito' && cartao.fechamento && cartao.vencimento ? C.faturaDe(plano.data, cartao.fechamento, cartao.vencimento) : null;
+  const ate = fmtMonthShort(addMonths(monthOf(plano.data), plano.n - 1));
+  let linha = '';
+  if (pior) {
+    linha = pior.estoura
+      ? `<br><b class="bad">Em ${esc(fmtMonthShort(pior.mes))} as contas fixas e parcelas passam do salário em ${money(-pior.livre)}.</b>`
+      : `<br>Mês mais apertado: ${esc(fmtMonthShort(pior.mes))}, sobram ${money(pior.livre)} do salário para o resto.`;
+  }
+  return `<div class="notice ${pior?.estoura ? 'bad' : ''}">${icon('calendar')}<div>Compromete <b>${money(parcs[1] ?? parcs[0])} por mês</b> até <b>${esc(ate)}</b>${fat ? `, a partir da fatura que vence ${esc(fmtDate(fat))}` : ''}.${linha}</div></div>`;
 }
 
 // ---------------------------------------------------------------- fixed bill payment

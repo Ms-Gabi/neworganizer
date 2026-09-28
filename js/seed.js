@@ -1,4 +1,5 @@
-// Default categories and payment methods created on first use. Everything
+// Default categories and payment methods created on first use (no amounts:
+// credit cards are added by me at setup, with their real closing days). Everything
 // here is editable later; ids are random, so renaming never breaks entries.
 // `extra` marks non-essential spending (Guardado x Extras, budget cuts).
 // Health and pharmacy are essentials, never extras.
@@ -19,7 +20,6 @@ export function defaultCats() {
 }
 
 export const DEFAULT_PAGTOS = () => [
-  { kind: 'pagto', nome: 'Crédito', tipo: 'credito' },
   { kind: 'pagto', nome: 'Débito', tipo: 'debito' },
   { kind: 'pagto', nome: 'Pix', tipo: 'pix' },
   { kind: 'pagto', nome: 'Dinheiro', tipo: 'dinheiro' },

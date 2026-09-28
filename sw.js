@@ -3,15 +3,15 @@
 // Every app on msgabigf.github.io shares one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
-const VERSION = `${PREFIX}0.1.1`;
+const VERSION = `${PREFIX}0.2.0`;
 const FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
-  'js/app.js', 'js/data.js', 'js/store.js', 'js/seed.js', 'js/sample.js',
+  'js/app.js', 'js/data.js', 'js/store.js', 'js/seed.js', 'js/sync.js',
   'js/core/calc.js', 'js/core/money.js', 'js/core/dates.js',
-  'js/ui/chart.js', 'js/ui/dom.js', 'js/ui/forms.js', 'js/ui/icons.js', 'js/ui/overlay.js', 'js/ui/screens.js', 'js/ui/views.js',
+  'js/ui/cartoes.js', 'js/ui/chart.js', 'js/ui/dom.js', 'js/ui/forms.js', 'js/ui/icons.js', 'js/ui/overlay.js', 'js/ui/screens.js', 'js/ui/views.js',
   'assets/fonts/cormorant-garamond-latin-wght-normal.woff2',
   'assets/fonts/inter-latin-wght-normal.woff2',
   'assets/fonts/caveat-latin-wght-normal.woff2',
@@ -19,6 +19,7 @@ const FILES = [
   'assets/art/sketch/lampada.png', 'assets/art/sketch/hamburguer.png', 'assets/art/sketch/grafico.png',
   'assets/icons/apple-touch-icon.png', 'assets/icons/favicon.png',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/icon-maskable-512.png',
+  'apps-script/Codigo.gs',
 ];
 
 self.addEventListener('install', (e) => {

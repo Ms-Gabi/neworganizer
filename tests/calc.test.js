@@ -277,18 +277,86 @@ test('installments commit future months and quitar moves the rest', () => {
   assert.equal(C.parcelasDe(p)[3].dia, '2026-02-20');
 });
 
-test('card bills', () => {
+test('card bills: purchases, installments, starting balance and payments', () => {
   assert.equal(C.faturaDe('2026-01-05', 3, 10), '2026-02-10');
   assert.equal(C.faturaDe('2026-01-20', 25, 5), '2026-02-05');
   assert.equal(C.faturaDe('2026-01-28', 25, 5), '2026-03-05');
+  assert.equal(C.fechamentoDe('2026-02', 25, 5), '2026-01-25');
+  assert.equal(C.fechamentoDe('2026-02', 3, 10), '2026-02-03');
   const cartao = { id: 'c1', kind: 'pagto', tipo: 'credito', fechamento: 25, vencimento: 5 };
   const recs = [cartao,
     { id: 'l1', kind: 'lanc', tipo: 'gasto', valor: 10000, data: '2026-01-20', pagto: 'c1' },
-    { id: 'p1', kind: 'parc', valorTotal: 30000, n: 3, data: '2026-01-10', pagto: 'c1' }];
-  const f = C.faturasAbertas(C.index(recs), '2026-01-21');
-  assert.equal(f[0].vence, '2026-02-05');
-  assert.equal(f[0].total, 20000);
-  assert.equal(f.length, 3);
+    { id: 'l2', kind: 'lanc', tipo: 'gasto', valor: 999, data: '2026-01-20', pagto: 'pix' },
+    { id: 'p1', kind: 'parc', valorTotal: 30000, n: 3, data: '2026-01-10', pagto: 'c1' },
+    { id: 'f0', kind: 'faturaInicial', pagto: 'c1', vence: '2026-01-05', valor: 50000 },
+    { id: 'g0', kind: 'pagfat', pagto: 'c1', vence: '2026-01-05', valor: 20000, data: '2026-01-05' }];
+  let fs = C.faturasDoCartao(C.index(recs), cartao, '2026-01-21');
+  assert.deepEqual(fs.map(f => [f.vence, f.total, f.falta, f.status]), [
+    ['2026-01-05', 50000, 30000, 'atrasada'],
+    ['2026-02-05', 20000, 20000, 'aberta'],
+    ['2026-03-05', 10000, 10000, 'futura'],
+    ['2026-04-05', 10000, 10000, 'futura'],
+  ]);
+  const r = C.faturasResumo(C.index(recs), '2026-01-21');
+  assert.equal(r.deve, 70000);
+  assert.equal(r.atrasado, 30000);
+  assert.equal(r.porMes[1].total, 20000);
+  // after the closing day the bill waits to be paid; paying it all closes it
+  fs = C.faturasDoCartao(C.index(recs), cartao, '2026-01-27');
+  assert.equal(fs.find(f => f.vence === '2026-02-05').status, 'fechada');
+  assert.equal(fs.find(f => f.vence === '2026-03-05').status, 'aberta');
+  recs.push({ id: 'g1', kind: 'pagfat', pagto: 'c1', vence: '2026-02-05', valor: 20000, data: '2026-02-01' });
+  fs = C.faturasDoCartao(C.index(recs), cartao, '2026-02-02');
+  assert.equal(fs.find(f => f.vence === '2026-02-05').status, 'paga');
+  // a card with nothing yet still shows its open bill
+  assert.equal(C.faturasDoCartao(C.index([cartao]), cartao, '2026-01-21')[0].status, 'aberta');
+});
+
+test('an installment plan already running when I start', () => {
+  const cartao = { id: 'c1', kind: 'pagto', tipo: 'credito', fechamento: 25, vencimento: 5 };
+  const e = C.parcelamentoExistente({ valorParcela: 38000, n: 10, faltam: 4, cartao, hoje: '2026-09-28' });
+  assert.deepEqual(e, { valorTotal: 380000, n: 10, jaPagas: 6, data: '2026-05-25' });
+  const p = { id: 'p1', kind: 'parc', ...e, pagto: 'c1', catId: 'x' };
+  const ix = C.index([cartao, p]);
+  // the first one to come is on the bill after the open one
+  const fs = C.faturasDoCartao(ix, cartao, '2026-09-28').filter(f => f.total > 0);
+  assert.deepEqual(fs.map(f => [f.vence, f.total]), [['2026-12-05', 38000], ['2027-01-05', 38000], ['2027-02-05', 38000], ['2027-03-05', 38000]]);
+  // installments paid before the app never count as spending
+  assert.equal(C.resumoEntre(ix, '2026-01-01', '2026-10-31').total, 0);
+  const a = C.parcelamentosAtivos(ix, '2026-09-28');
+  assert.equal(a[0].restantes, 4);
+  assert.equal(a[0].atual, 7);
+  assert.equal(a[0].falta, 152000);
+  assert.equal(a[0].termina, '2027-02');
+  // without a card: starts next month
+  assert.equal(C.parcelamentoExistente({ valorParcela: 100, n: 3, faltam: 3, hoje: '2026-09-28' }).data, '2026-10-28');
+});
+
+test('installments limit every month they touch', () => {
+  const { recs, cats } = eu();
+  recs.push(rec('parc', { valorTotal: 300000, n: 3, data: '2026-10-10', catId: cats.apps.id }));
+  const ix = C.index(recs);
+  const m = C.proximosMeses(ix, '2026-10', 4);
+  assert.deepEqual(m.map(x => x.parcelas), [100000, 100000, 100000, 0]);
+  assert.equal(m[0].livre, 500000 - 212190 - 100000);
+  assert.equal(m[3].livre, 500000 - 212190);
+  // simulating a new plan before saving it
+  const sim = C.proximosMeses(ix, '2026-10', 4, { id: 'novo', valorTotal: 600000, n: 2, data: '2026-10-15' });
+  assert.deepEqual(sim.map(x => x.novo), [300000, 300000, 0, 0]);
+  assert.equal(sim[0].estoura, true);
+  assert.equal(sim[2].estoura, false);
+  // on a card, each installment weighs on the month its bill is due
+  const cartao = rec('pagto', { tipo: 'credito', fechamento: 25, vencimento: 5 });
+  recs.push(cartao);
+  const ix2 = C.index(recs);
+  const noCartao = C.proximosMeses(ix2, '2026-09', 4, { id: 'cel', valorTotal: 240000, n: 10, data: '2026-09-28', pagto: cartao.id });
+  assert.deepEqual(noCartao.map(x => x.novo), [0, 0, 24000, 24000], 'bought 28/09, first bill due 05/11');
+  // bills that were already there at the start weigh on their month too
+  recs.push(rec('faturaInicial', { pagto: cartao.id, vence: '2026-10-05', valor: 123456 }));
+  recs.push(rec('faturaInicial', { pagto: cartao.id, vence: '2026-08-05', valor: 50000 })); // overdue: now
+  const ant = C.proximosMeses(C.index(recs), '2026-09', 3);
+  assert.deepEqual(ant.map(x => x.antigas), [50000, 123456, 0]);
+  assert.equal(ant[1].livre, 500000 - 212190 - 100000 - 123456);
 });
 
 test('guardado x extras', () => {
