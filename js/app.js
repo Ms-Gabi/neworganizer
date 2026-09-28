@@ -18,7 +18,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -205,6 +205,21 @@ onAct(document.body, {
   },
   parcexistente: () => K.parcExistenteForm(ctx),
   importarpdf: (d) => importarSheet(ctx, d.id, d.vence || null),
+  descartar: async (d) => { await D.remove(d.id); toast('Descartado', { action: 'Desfazer', onAction: () => D.restore(d.id) }); },
+  copiarcaptura: async () => {
+    const c = await Sync.codigoCaptura(D.settings().planilhaSegredo);
+    try { await navigator.clipboard.writeText(c); toast('Código de captura copiado'); } catch (e) { toast(c); }
+  },
+  copiarurl: async () => {
+    try { await navigator.clipboard.writeText(D.settings().planilhaUrl); toast('Link da planilha copiado'); } catch (e) { toast('Não consegui copiar'); }
+  },
+  testarcaptura: async () => {
+    try {
+      await Sync.testarCaptura(D.settings().planilhaUrl, D.settings().planilhaSegredo);
+      await Sync.sincronizar();
+      toast('Chegou! Veja em Pendentes (pode descartar o teste).');
+    } catch (e) { toast(e.message); }
+  },
   // Google Sheet
   copiarcodigo: () => K.copiarCodigo(),
   conectar: () => K.conectar(view),

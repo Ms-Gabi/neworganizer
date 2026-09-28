@@ -12,7 +12,8 @@ import { barChart } from './chart.js';
 import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA } from './views.js';
 import { metaArt, moneyInput } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
-import { setupStep, planilhaPassos, segredoInfo } from './cartoes.js';
+import { setupStep, planilhaPassos, segredoInfo, capturaCard } from './cartoes.js';
+import { sugerirCategoria, chaveDe } from '../core/fatura.js';
 import { bloqueioCard } from './bloqueio.js';
 
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -326,18 +327,36 @@ export function lancamentos(ctx) {
 
 // ================================================================ Pendentes
 
+const ORIGEM = { applepay: ['Apple Pay', 'card'], atalho: ['Atalho', 'bolt'], email: ['E-mail', 'inbox'], app: ['Salvo rápido', 'inbox'] };
+
 export function pendentesScreen() {
   const ix = D.ix();
   const pend = C.pendentes(ix).sort((a, b) => (a.data < b.data ? -1 : 1));
+  const cm = C.catMap(ix);
+  const cats = [...cm.values()].filter(c => !c.arquivada);
+  const mem = new Map();
+  for (const l of (ix.lanc || []).filter(l => l.obs && l.catId && !l.pendente).sort((a, b) => (a.data < b.data ? -1 : 1))) mem.set(chaveDe(l.obs), l.catId);
+  const lancs = (ix.lanc || []).filter(l => !l.pendente);
+  // the same purchase captured twice (Apple Pay and the store's e-mail, say)
+  const duplicado = (p) => [...pend, ...lancs].some(o => o.id !== p.id && o.valor === p.valor && Math.abs(daysBetween(o.data, p.data)) <= 2);
   const html = `${topbar('Pendentes')}
     <div class="stack">
-      <p class="ink2 small" style="margin:0">Gastos salvos rápido, para classificar com calma. Eles só entram nas contas depois de classificados.</p>
-      ${pend.length ? pend.map(p => `
-        <div class="pend-card row">
-          <div class="icirc">${icon('inbox')}</div>
-          <div class="grow"><div class="mid">${money(p.valor)}</div><div class="small ink2">${esc(p.texto || 'Sem descrição')} · ${esc(fmtDate(p.data))}</div></div>
-          <button class="btn small" data-act="classificar" data-id="${p.id}">Classificar</button>
-        </div>`).join('') : emptyArt('Nenhum pendente. Tudo em dia!')}
+      <p class="ink2 small" style="margin:0">O que chegou do Apple Pay, dos atalhos, dos e-mails de compra ou do "salvar rápido". Só entra nas contas depois de classificado.</p>
+      ${pend.length ? pend.map(p => {
+        const o = ORIGEM[p.origem] || ORIGEM.app;
+        const sug = p.texto ? sugerirCategoria(p.texto, mem, cats) : {};
+        const dup = duplicado(p);
+        return `<div class="pend-card">
+          <div class="row">
+            <div class="icirc">${icon(o[1])}</div>
+            <div class="grow"><div class="mid">${money(p.valor)}</div><div class="small ink2">${esc(p.texto || 'Sem descrição')} · ${esc(fmtDate(p.data))} · ${o[0]}</div>
+              ${sug.catId ? `<div class="small" style="margin-top:2px">${icon('sparkle', 'tiny-ic')} ${esc(cm.get(sug.catId)?.nome || '')}</div>` : ''}
+              ${dup ? '<div class="small warn" style="margin-top:2px">Pode ser repetido: tem outro com o mesmo valor perto desta data.</div>' : ''}</div>
+          </div>
+          <div class="btns" style="margin-top:10px"><button class="btn small" data-act="classificar" data-id="${p.id}">Classificar</button><button class="btn small ghost" data-act="descartar" data-id="${p.id}">Descartar</button></div>
+        </div>`;
+      }).join('') : emptyArt('Nenhum pendente. Tudo em dia!')}
+      <button class="btn outline small" data-act="sincronizar" style="width:100%">${icon('refresh')} Buscar novos da planilha</button>
     </div>`;
   return { html };
 }
@@ -804,6 +823,7 @@ export function ajustesScreen(ctx) {
       <h3 class="h3" style="margin-top:22px">Planilha Google</h3>
       ${planilhaPassos(s)}
       ${segredoInfo(s)}
+      ${s.planilhaUrl ? capturaCard() : ''}
       <p class="hint">Nenhum banco conectado, nunca.</p>
       <button class="btn danger" data-act="apagartudo">Apagar tudo deste celular</button>
       <p class="hint center">GF Finance Tracker · versão ${esc(ctx.version)}</p>

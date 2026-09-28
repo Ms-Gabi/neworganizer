@@ -7,6 +7,7 @@ import { today, addDays, monthOf, addMonths, fmtMonthShort, fmtDate, thisMonth, 
 import { icon } from './icons.js';
 import { esc, money, $, $$ } from './dom.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
+import { sugerirCategoria } from '../core/fatura.js';
 
 const TIPOS = [
   { id: 'gasto', nome: 'Gasto', ic: 'bag' },
@@ -75,6 +76,14 @@ export function quickAdd(ctx, preset = {}) {
   if (editing?.pendente) st.tipo = 'gasto';
   const valor0 = isParc ? editing.valorTotal : (editing?.valor ?? preset.valor);
   const mem = lembrancas(D.ix());
+  // a captured Pendente comes with its place: suggest the category and card
+  if (editing?.pendente && st.obs) {
+    const lembrada = mem.get(C.chave(st.obs));
+    const cats = C.catsOf(D.ix()).filter(c => !c.arquivada);
+    const sg = sugerirCategoria(st.obs, new Map([...mem].map(([k, v]) => [k, v.catId])), cats);
+    if (sg.catId) st.catId = sg.catId;
+    if (lembrada?.pagto) st.pagto = lembrada.pagto;
+  }
 
   const title = editing?.pendente ? 'Classificar' : editing ? 'Editar' : 'Novo lançamento';
   const sheet = openSheet(`
