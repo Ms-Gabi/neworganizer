@@ -1,0 +1,24 @@
+# Estrutura dos dados
+
+Tudo é um registro com `id`, `kind` e datas de edição, guardado no IndexedDB `gf-organizer`
+(nome próprio: todos os apps em msgabigf.github.io dividem a mesma origem).
+
+Campos comuns: `id`, `kind`, `criadoEm`, `editadoEm`, `excluidoEm` (Lixeira, nunca apagado de verdade), `exemplo` (dados de exemplo), `_pendente` (ainda não copiado para a planilha).
+
+Dinheiro é sempre inteiro em centavos (R$ 12,50 = `1250`). Porcentagens em pontos-base (90% = `9000`). Datas `aaaa-mm-dd` no horário de Brasília, meses `aaaa-mm`.
+
+| kind | campos |
+|---|---|
+| `lanc` | `tipo` (`gasto`, `fixa`, `invest`, `aporte`), `valor`, `data`, `catId`, `fixoId`, `metaId`, `pagto`, `obs` (onde / o quê), `voluntario` (parte de freela), `pendente` + `texto` + `origem` (captura rápida) |
+| `parc` | compra parcelada: `valorTotal`, `n`, `data`, `catId`, `pagto`, `obs`, `quitadoMes` |
+| `renda` | `tipo` (`base` = salário, `freela`), `valor`, `data`, `obs`, `separado`, `curtir` |
+| `base` | salário: `mes`, `valor` (vale deste mês em diante) |
+| `plano` | orçamento, só depois do diagnóstico: `mes`, `limites` {catId: centavos} |
+| `cat` | `nome`, `grupo` (`fixo`, `variavel`), `icone`, `ordem`, `extra`, `arquivada` |
+| `fixo` | conta fixa: `nome`, `catId`, `valorPrevisto`, `diaVenc`, `assinatura`, `anual`, `mesVenc`, `desde`, `ate` |
+| `meta` | `nome`, `frase`, `icone`, `alvo`, `prazo`, `aporteMensal`, `desde`, `arquivada` |
+| `pagto` | "Como pagou": `nome` (apelido), `tipo` (`credito`, `debito`, `pix`, `dinheiro`), `fechamento`, `vencimento` |
+
+Ajustes (fora dos registros): `nome`, `diagnosticoInicio`, `freelaGuardar` (padrão 9000), tema, esconder valores.
+
+Versão da estrutura: `SCHEMA_VERSION` em `js/store.js`. Qualquer mudança aqui precisa de aviso antes e de backup.

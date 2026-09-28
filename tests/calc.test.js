@@ -1,0 +1,324 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseMoney, fmtMoney, allocate, installments, applyBps, parsePct } from '../js/core/money.js';
+import { addMonths, dateIn, today, fmtDate, parseDate } from '../js/core/dates.js';
+import * as C from '../js/core/calc.js';
+
+let n = 0;
+const id = () => `t${++n}`;
+const rec = (kind, fields) => ({ id: id(), kind, ...fields });
+
+// One person, one month of September 2026 (plus a bit of August).
+function eu() {
+  const cats = {
+    moradia: rec('cat', { nome: 'Moradia', grupo: 'fixo', ordem: 1 }),
+    assin: rec('cat', { nome: 'Assinaturas', grupo: 'fixo', ordem: 2 }),
+    mercado: rec('cat', { nome: 'Mercado', grupo: 'variavel', ordem: 3 }),
+    delivery: rec('cat', { nome: 'Delivery', grupo: 'variavel', extra: true, ordem: 4 }),
+    cafe: rec('cat', { nome: 'Café', grupo: 'variavel', extra: true, ordem: 5 }),
+    apps: rec('cat', { nome: 'Apps', grupo: 'variavel', extra: true, ordem: 6 }),
+    farmacia: rec('cat', { nome: 'Farmácia', grupo: 'variavel', ordem: 7 }),
+  };
+  const aluguel = rec('fixo', { nome: 'Aluguel', catId: cats.moradia.id, valorPrevisto: 200000, diaVenc: 10 });
+  const spotify = rec('fixo', { nome: 'Spotify', catId: cats.assin.id, valorPrevisto: 2190, diaVenc: 12, assinatura: true });
+  const seguro = rec('fixo', { nome: 'Seguro', catId: cats.moradia.id, valorPrevisto: 120000, anual: true, mesVenc: 3 });
+  const recs = [
+    ...Object.values(cats), aluguel, spotify, seguro,
+    rec('base', { mes: '2026-01', valor: 500000 }),
+  ];
+  return { cats, aluguel, spotify, seguro, recs };
+}
+
+const lanc = (fields) => rec('lanc', { tipo: 'gasto', ...fields });
+
+// ---------------------------------------------------------------- money & dates
+
+test('parseMoney understands pt-BR and en inputs', () => {
+  assert.equal(parseMoney('12,50'), 1250);
+  assert.equal(parseMoney('12.50'), 1250);
+  assert.equal(parseMoney('1.234,56'), 123456);
+  assert.equal(parseMoney('1,234.56'), 123456);
+  assert.equal(parseMoney('1.234'), 123400);
+  assert.equal(parseMoney('R$ 30'), 3000);
+  assert.equal(parseMoney(''), null);
+  assert.equal(parseMoney('abc'), null);
+  assert.equal(parseMoney('12,345'), null);
+});
+
+test('fmtMoney formats R$ 1.234,56', () => {
+  assert.equal(fmtMoney(123456).replace(/ /g, ' '), 'R$ 1.234,56');
+  assert.equal(fmtMoney(-500).replace(/ /g, ' '), '-R$ 5,00');
+  assert.equal(parsePct('12,5'), 1250);
+});
+
+test('allocate and installments always add up exactly', () => {
+  assert.deepEqual(allocate(100, [1, 1, 1]), [34, 33, 33]);
+  assert.deepEqual(installments(100000, 3), [33334, 33333, 33333]);
+  assert.equal(installments(99999, 7).reduce((a, b) => a + b), 99999);
+  assert.equal(applyBps(5, 5000), 3);
+});
+
+test('dates in Brazil time, dd/mm/aaaa', () => {
+  assert.equal(addMonths('2026-11', 3), '2027-02');
+  assert.equal(dateIn('2026-02', 31), '2026-02-28');
+  assert.equal(fmtDate('2026-09-25'), '25/09/2026');
+  assert.equal(parseDate('5/9/2026'), '2026-09-05');
+  assert.equal(today(new Date('2026-09-26T01:00:00Z')), '2026-09-25');
+});
+
+// ---------------------------------------------------------------- freelas
+
+test('freela: 90% guardar, 10% curtir, rounding favours saving', () => {
+  assert.deepEqual(C.separarFreela(100000), { guardar: 90000, curtir: 10000 });
+  assert.deepEqual(C.separarFreela(12345), { guardar: 11111, curtir: 1234 });
+  assert.deepEqual(C.separarFreela(50000, 10000), { guardar: 50000, curtir: 0 });
+  const s = C.separarFreela(99999, 7000);
+  assert.equal(s.guardar + s.curtir, 99999);
+});
+
+test('income of the month: base and freela apart, curtir only once separated', () => {
+  const { recs } = eu();
+  recs.push(rec('renda', { tipo: 'base', valor: 500000, data: '2026-09-05' }));
+  recs.push(rec('renda', { tipo: 'freela', valor: 100000, data: '2026-09-15', separado: true, curtir: 10000 }));
+  recs.push(rec('renda', { tipo: 'freela', valor: 40000, data: '2026-09-20' }));
+  const r = C.rendasDoMes(C.index(recs), '2026-09');
+  assert.equal(r.base, 500000);
+  assert.equal(r.freela, 140000);
+  assert.equal(r.curtir, 10000);
+  assert.equal(r.pendentes.length, 1);
+});
+
+// ---------------------------------------------------------------- spending
+
+test('fixed vs variable, installments apart, cost per day', () => {
+  const { recs, cats, aluguel } = eu();
+  recs.push(lanc({ tipo: 'fixa', valor: 200000, data: '2026-09-10', catId: cats.moradia.id, fixoId: aluguel.id }));
+  recs.push(lanc({ valor: 30000, data: '2026-09-03', catId: cats.mercado.id }));
+  recs.push(lanc({ valor: 5000, data: '2026-09-04', catId: cats.delivery.id }));
+  recs.push(rec('parc', { valorTotal: 90000, n: 3, data: '2026-08-20', catId: cats.apps.id }));
+  recs.push(lanc({ valor: 99900, data: '2026-10-01', catId: cats.mercado.id })); // next month: ignored
+  recs.push(lanc({ pendente: true, valor: 7000, data: '2026-09-05' }));          // pendente: ignored
+  const ix = C.index(recs);
+  const r = C.resumoDoMes(ix, '2026-09', '2026-09-30');
+  assert.equal(r.fixo, 200000);
+  assert.equal(r.parcelas, 30000);
+  assert.equal(r.variavel, 35000);
+  assert.equal(r.total, 265000);
+  assert.equal(r.dias, 30);
+  assert.equal(r.porDia, Math.round(265000 / 30));
+  // the current month only counts the days so far
+  const parcial = C.resumoDoMes(ix, '2026-09', '2026-09-10');
+  assert.equal(parcial.dias, 10);
+  assert.equal(parcial.total, 200000 + 35000);
+  assert.equal(parcial.porDia, 23500);
+  // a variable category spent as "fixa" type still counts as fixed
+  assert.equal(C.gastosEntre(ix, '2026-09-10', '2026-09-10')[0].grupo, 'fixo');
+});
+
+test('what was actually left each month', () => {
+  const { recs, cats } = eu();
+  recs.push(rec('renda', { tipo: 'base', valor: 500000, data: '2026-08-05' }));
+  recs.push(lanc({ valor: 420000, data: '2026-08-10', catId: cats.mercado.id }));
+  recs.push(rec('renda', { tipo: 'base', valor: 500000, data: '2026-09-05' }));
+  recs.push(rec('renda', { tipo: 'freela', valor: 100000, data: '2026-09-06' }));
+  recs.push(lanc({ valor: 350000, data: '2026-09-10', catId: cats.mercado.id }));
+  recs.push(lanc({ tipo: 'invest', valor: 90000, data: '2026-09-07' }));
+  const s = C.sobrouPorMes(C.index(recs), '2026-09', 2, '2026-09-28');
+  assert.deepEqual(s.map(x => x.sobrou), [80000, 250000]);
+  assert.equal(s[1].guardado, 90000);
+  assert.equal(s[1].taxa, Math.round((250000 * 10000) / 600000));
+  assert.equal(s[0].taxa, 1600);
+});
+
+test('comparison with the same days of last month', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 10000, data: '2026-08-05', catId: cats.mercado.id }));
+  recs.push(lanc({ valor: 50000, data: '2026-08-25', catId: cats.mercado.id })); // after day 10: not compared
+  recs.push(lanc({ valor: 8000, data: '2026-09-04', catId: cats.mercado.id }));
+  const c = C.comparar(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(c.antes, 10000);
+  assert.equal(c.agora, 8000);
+  assert.equal(c.pct, -2000);
+});
+
+// ---------------------------------------------------------------- the diagnosis
+
+test('diagnosis: 30 days from the first day', () => {
+  const d = C.diagnostico('2026-09-01', '2026-09-12');
+  assert.equal(d.dia, 12);
+  assert.equal(d.fim, '2026-09-30');
+  assert.equal(d.concluido, false);
+  assert.equal(d.faltam, 18);
+  assert.equal(C.diagnostico('2026-09-01', '2026-10-01').concluido, true);
+  assert.equal(C.diagnostico('2026-09-01', '2026-11-01').dia, 30);
+  assert.equal(C.diagnostico(null, '2026-09-01'), null);
+});
+
+test('small repeated spending adds up (gotinhas)', () => {
+  const { recs, cats } = eu();
+  for (let d = 1; d <= 20; d++) recs.push(lanc({ valor: 1200, data: dateIn('2026-09', d), catId: cats.cafe.id, obs: d % 2 ? 'Cafeteria' : 'cafeteria!' }));
+  for (let d = 1; d <= 6; d++) recs.push(lanc({ valor: 4500, data: dateIn('2026-09', d * 4), catId: cats.delivery.id, obs: `iFood *${d}` }));
+  recs.push(lanc({ valor: 9000, data: '2026-09-02', catId: cats.delivery.id, obs: 'iFood' }));   // too big to be small
+  recs.push(lanc({ valor: 2000, data: '2026-09-03', catId: cats.farmacia.id, obs: 'Farmácia' })); // only twice
+  recs.push(lanc({ valor: 2000, data: '2026-09-09', catId: cats.farmacia.id, obs: 'Farmacia' }));
+  for (let d = 1; d <= 3; d++) recs.push(lanc({ valor: 3000, data: dateIn('2026-09', d), catId: cats.apps.id })); // no text: by category
+  const g = C.gotinhas(C.index(recs), '2026-09-01', '2026-09-30');
+  assert.deepEqual(g.grupos.map(x => x.chave), ['ifood', 'cafeteria', `cat:${cats.apps.id}`]);
+  const cafe = g.grupos[1];
+  assert.equal(cafe.vezes, 20);
+  assert.equal(cafe.total, 24000);
+  assert.equal(cafe.media, 1200);
+  assert.equal(cafe.porMes, 24000);
+  assert.equal(cafe.porAno, 288000);
+  assert.equal(g.grupos[0].total, 27000);
+  assert.equal(g.total, 24000 + 27000 + 9000);
+  // a 10-day period projects to a month
+  const g10 = C.gotinhas(C.index(recs), '2026-09-01', '2026-09-10');
+  assert.equal(g10.grupos.find(x => x.chave === 'cafeteria').porMes, 36000);
+});
+
+test('subscriptions: registered ones and the ones that look like one', () => {
+  const { recs, cats } = eu();
+  for (const m of ['2026-07', '2026-08', '2026-09']) {
+    recs.push(lanc({ valor: 2990, data: `${m}-07`, catId: cats.apps.id, obs: 'Duolingo' }));
+    recs.push(lanc({ valor: 1200, data: `${m}-08`, catId: cats.cafe.id, obs: 'Cafeteria' }));
+    recs.push(lanc({ valor: 1500, data: `${m}-15`, catId: cats.cafe.id, obs: 'Cafeteria' }));
+    recs.push(lanc({ valor: 1100, data: `${m}-22`, catId: cats.cafe.id, obs: 'Cafeteria' }));
+  }
+  recs.push(lanc({ valor: 1990, data: '2026-08-22', catId: cats.apps.id, obs: 'Amazon Prime' }));
+  recs.push(lanc({ valor: 1990, data: '2026-09-22', catId: cats.apps.id, obs: 'Amazon Prime' }));
+  recs.push(lanc({ valor: 5000, data: '2026-08-02', catId: cats.apps.id, obs: 'Shopee' }));
+  recs.push(lanc({ valor: 12000, data: '2026-09-02', catId: cats.apps.id, obs: 'Shopee' })); // amounts too different
+  recs.push(lanc({ valor: 2190, data: '2026-09-12', catId: cats.assin.id, obs: 'Spotify' }));  // already registered
+  const a = C.assinaturas(C.index(recs), '2026-09');
+  assert.deepEqual(a.registradas.map(x => x.fixo.nome), ['Spotify']);
+  assert.deepEqual(a.detectadas.map(x => x.nome), ['Duolingo', 'Amazon Prime']);
+  assert.equal(a.totalMensal, 2190 + 2990 + 1990);
+  assert.equal(a.totalAnual, (2190 + 2990 + 1990) * 12);
+});
+
+test('rule: recurring costs must fit in the salary, freelas are not for living', () => {
+  const { recs, cats } = eu();
+  recs.push(rec('parc', { valorTotal: 60000, n: 2, data: '2026-09-01', catId: cats.apps.id }));
+  const ix = C.index(recs);
+  const c = C.coberturaBase(ix, '2026-09', '2026-09-28');
+  // aluguel 2000 + spotify 21,90 + seguro 1/12 (100) + parcela 300
+  assert.equal(c.recorrente, 200000 + 2190 + 10000 + 30000);
+  assert.equal(c.ok, true);
+  assert.equal(c.pct, Math.round((242190 * 10000) / 500000));
+  assert.equal(c.usoFreela, 0);
+
+  // spending more than the salary eats the freela
+  recs.push(rec('renda', { tipo: 'base', valor: 500000, data: '2026-09-05' }));
+  recs.push(rec('renda', { tipo: 'freela', valor: 100000, data: '2026-09-06' }));
+  recs.push(lanc({ valor: 530000, data: '2026-09-07', catId: cats.mercado.id }));
+  const c2 = C.coberturaBase(C.index(recs), '2026-09', '2026-09-28');
+  assert.equal(c2.usoFreela, 30000 + 30000); // 5.300 + the 300 installment over a 5.000 salary
+  // and bills above the salary are flagged
+  recs.push(rec('base', { mes: '2026-09', valor: 200000 }));
+  assert.equal(C.coberturaBase(C.index(recs), '2026-09', '2026-09-28').ok, false);
+  assert.equal(C.coberturaBase(C.index(recs), '2026-09', '2026-09-28').semBase, false);
+});
+
+test('suggested budget comes from what really happened', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 80000, data: '2026-09-03', catId: cats.mercado.id }));
+  recs.push(lanc({ valor: 20000, data: '2026-09-20', catId: cats.mercado.id }));
+  recs.push(lanc({ valor: 43210, data: '2026-09-04', catId: cats.delivery.id }));
+  recs.push(rec('parc', { valorTotal: 60000, n: 2, data: '2026-09-01', catId: cats.apps.id })); // commitment, not budget
+  const s = C.sugerirOrcamento(C.index(recs), '2026-09-01', '2026-09-30', '2026-10');
+  assert.deepEqual(s.rows.map(r => [r.cat.nome, r.real, r.sugestao]), [
+    ['Mercado', 100000, 100000],
+    ['Delivery', 43210, 37000], // 15% less, rounded up to R$ 10
+  ]);
+  assert.equal(s.fixos, 200000 + 2190 + 10000);
+  assert.equal(s.parcelas, 30000);
+  assert.equal(s.guardar, 500000 - 212190 - 30000 - 137000);
+  assert.equal(s.economia, 6210);
+  // a 15-day diagnosis projects to 30 days
+  const s15 = C.sugerirOrcamento(C.index(recs), '2026-09-01', '2026-09-15', '2026-10');
+  assert.equal(s15.rows.find(r => r.cat.nome === 'Mercado').real, 160000);
+});
+
+test('budget of the month, once accepted', () => {
+  const { recs, cats } = eu();
+  assert.equal(C.orcamentoDoMes(C.index(recs), '2026-10', '2026-10-10'), null);
+  recs.push(rec('plano', { mes: '2026-10', limites: { [cats.mercado.id]: 100000, [cats.delivery.id]: 30000 } }));
+  recs.push(lanc({ valor: 35000, data: '2026-10-02', catId: cats.delivery.id }));
+  recs.push(lanc({ valor: 4000, data: '2026-10-03', catId: cats.cafe.id }));
+  const o = C.orcamentoDoMes(C.index(recs), '2026-10', '2026-10-10');
+  assert.equal(o.limite, 130000);
+  assert.equal(o.gasto, 39000);
+  assert.equal(o.semLimite, 4000);
+  assert.equal(o.rows.find(r => r.catId === cats.delivery.id).resta, -5000);
+  // the plan keeps applying to the next months
+  assert.ok(C.orcamentoDoMes(C.index(recs), '2026-12', '2026-12-01'));
+});
+
+// ---------------------------------------------------------------- kept from the base app
+
+test('fixed costs: real amount once paid, yearly ones as a provisão', () => {
+  const { recs, cats, aluguel } = eu();
+  recs.push(lanc({ tipo: 'fixa', valor: 210000, data: '2026-09-10', catId: cats.moradia.id, fixoId: aluguel.id }));
+  const f = C.fixosDoMes(C.index(recs), '2026-09');
+  assert.equal(f.mensal, 210000 + 2190);
+  assert.equal(f.provisao, 10000);
+  assert.equal(f.itens.find(i => i.fixo.id === aluguel.id).pago, true);
+});
+
+test('installments commit future months and quitar moves the rest', () => {
+  const { recs, cats } = eu();
+  const p = rec('parc', { valorTotal: 120000, n: 4, data: '2026-01-20', catId: cats.apps.id });
+  recs.push(p);
+  assert.equal(C.parcelasDoMes(C.index(recs), '2026-04').total, 30000);
+  assert.equal(C.parcelasDoMes(C.index(recs), '2026-05').total, 0);
+  p.quitadoMes = '2026-02';
+  assert.equal(C.parcelasDoMes(C.index(recs), '2026-02').total, 90000);
+  assert.equal(C.parcelasDe(p)[3].dia, '2026-02-20');
+});
+
+test('card bills', () => {
+  assert.equal(C.faturaDe('2026-01-05', 3, 10), '2026-02-10');
+  assert.equal(C.faturaDe('2026-01-20', 25, 5), '2026-02-05');
+  assert.equal(C.faturaDe('2026-01-28', 25, 5), '2026-03-05');
+  const cartao = { id: 'c1', kind: 'pagto', tipo: 'credito', fechamento: 25, vencimento: 5 };
+  const recs = [cartao,
+    { id: 'l1', kind: 'lanc', tipo: 'gasto', valor: 10000, data: '2026-01-20', pagto: 'c1' },
+    { id: 'p1', kind: 'parc', valorTotal: 30000, n: 3, data: '2026-01-10', pagto: 'c1' }];
+  const f = C.faturasAbertas(C.index(recs), '2026-01-21');
+  assert.equal(f[0].vence, '2026-02-05');
+  assert.equal(f[0].total, 20000);
+  assert.equal(f.length, 3);
+});
+
+test('guardado x extras', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 20000, data: '2026-09-02', catId: cats.delivery.id }));
+  recs.push(lanc({ valor: 50000, data: '2026-09-02', catId: cats.farmacia.id })); // essential: never an extra
+  recs.push(lanc({ tipo: 'invest', valor: 30000, data: '2026-09-06' }));
+  const g = C.guardadoExtras(C.index(recs), '2026-09');
+  assert.equal(g.extras, 20000);
+  assert.equal(g.guardado, 30000);
+  assert.equal(g.ganhando, true);
+});
+
+test('meta progress and monthly need', () => {
+  const meta = { id: 'm1', kind: 'meta', alvo: 1200000, prazo: '2026-12' };
+  const recs = [meta, { id: 'a1', kind: 'lanc', tipo: 'aporte', metaId: 'm1', valor: 200000, data: '2026-09-01' }];
+  const p = C.metaProgresso(C.index(recs), meta, '2026-09');
+  assert.equal(p.falta, 1000000);
+  assert.equal(p.porMes, 250000);
+  assert.equal(p.pct, 1667);
+});
+
+test('deleted records are ignored', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 20000, data: '2026-09-02', catId: cats.mercado.id, excluidoEm: '2026-09-03T00:00:00Z' }));
+  assert.equal(C.resumoDoMes(C.index(recs), '2026-09').total, 0);
+});
+
+test('chave groups the same place written in different ways', () => {
+  assert.equal(C.chave('iFood *Pedido 123'), 'ifood pedido');
+  assert.equal(C.chave('Café da Esquina'), 'cafe da');
+  assert.equal(C.chave('  '), '');
+});

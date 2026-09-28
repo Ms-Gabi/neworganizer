@@ -1,0 +1,540 @@
+// Quick-add and the other small forms, all shown as bottom sheets.
+
+import * as D from '../data.js';
+import * as C from '../core/calc.js';
+import { parseMoney, fmtMoney, fmtMoneyPlain, installments, fmtPct, TOTAL_BPS } from '../core/money.js';
+import { today, addDays, monthOf, addMonths, fmtMonthShort, thisMonth, dateIn } from '../core/dates.js';
+import { icon } from './icons.js';
+import { esc, money, $, $$ } from './dom.js';
+import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
+
+const TIPOS = [
+  { id: 'gasto', nome: 'Gasto', ic: 'bag' },
+  { id: 'fixa', nome: 'Conta fixa', ic: 'receipt' },
+  { id: 'invest', nome: 'Guardei', ic: 'sprout' },
+  { id: 'aporte', nome: 'Meta', ic: 'target' },
+];
+
+const NO_CARD = 'Parece um número de cartão ou conta. Use só um apelido ou o nome do lugar.';
+const hasCardNumber = (s) => /\d[\d\s.-]{7,}\d/.test(s || '');
+
+export const moneyInput = (id, cents, { autofocus = false, big = true } = {}) => big
+  ? `<div class="money-in"><span>R$</span><input id="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${cents ? esc(fmtMoneyPlain(cents)) : ''}" ${autofocus ? 'autofocus' : ''} aria-label="Valor"></div>`
+  : `<input class="input num" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${cents != null ? esc(fmtMoneyPlain(cents)) : ''}">`;
+
+export function chips(items, selected, name) {
+  return items.map(it => `<button type="button" class="chip ${it.id === selected ? 'on' : ''}" data-${name}="${esc(it.id)}">${it.ic ? icon(it.ic) : ''}${esc(it.nome)}</button>`).join('');
+}
+
+function catOptions(ix, tipo) {
+  const grupo = tipo === 'fixa' ? 'fixo' : tipo === 'gasto' ? 'variavel' : null;
+  if (!grupo) return [];
+  const cats = C.catsOf(ix, grupo).filter(c => !c.arquivada);
+  // a fixed category can still get a one-off "gasto" (and the other way round)
+  const outros = tipo === 'gasto' ? C.catsOf(ix, 'fixo').filter(c => !c.arquivada) : [];
+  return [...cats, ...outros].map(c => ({ id: c.id, nome: c.nome, ic: c.icone }));
+}
+
+// What I wrote before, most recent first, with the category it went to.
+function lembrancas(ix) {
+  const m = new Map();
+  const ls = (ix.lanc || []).filter(l => l.obs && !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa'))
+    .sort((a, b) => (a.data < b.data ? 1 : -1));
+  for (const l of ls) { const k = C.chave(l.obs); if (k && !m.has(k)) m.set(k, { obs: l.obs.trim(), catId: l.catId, tipo: l.tipo, pagto: l.pagto }); }
+  return m;
+}
+
+const pagtoIc = (p) => (p.tipo === 'credito' || p.tipo === 'debito' ? 'card' : p.tipo === 'pix' ? 'bolt' : 'coins');
+
+// ---------------------------------------------------------------- quick add / edit
+
+export function quickAdd(ctx, preset = {}) {
+  const ult = D.settings().ultimo || {};
+  const editing = preset.editing || null;
+  const isParc = editing?.kind === 'parc';
+  const st = {
+    tipo: editing?.tipo || preset.tipo || 'gasto',
+    catId: editing?.catId || preset.catId || null,
+    fixoId: editing?.fixoId || preset.fixoId || null,
+    metaId: editing?.metaId || preset.metaId || null,
+    data: editing?.data || preset.data || today(),
+    pagto: editing?.pagto ?? ult.pagto ?? null,
+    parcelado: isParc,
+    n: editing?.n || 2,
+    obs: editing?.obs || editing?.texto || preset.obs || '',
+    auto: !editing?.catId,
+  };
+  if (editing?.pendente) st.tipo = 'gasto';
+  const valor0 = isParc ? editing.valorTotal : (editing?.valor ?? preset.valor);
+  const mem = lembrancas(D.ix());
+
+  const title = editing?.pendente ? 'Classificar' : editing ? 'Editar' : 'Novo lançamento';
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${title}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form id="qa" class="stack" autocomplete="off">
+      ${moneyInput('qa-valor', valor0, { autofocus: !editing })}
+      <div id="qa-err" class="err center" hidden></div>
+      <div class="field"><label for="qa-obs">Onde / o quê</label>
+        <input class="input" id="qa-obs" maxlength="60" value="${esc(st.obs)}" placeholder="iFood, cafeteria, Uber..." list="qa-mem">
+        <datalist id="qa-mem">${[...mem.values()].slice(0, 40).map(x => `<option value="${esc(x.obs)}"></option>`).join('')}</datalist>
+        <span class="hint">Escrever o lugar ajuda o app a achar os gastos que se repetem. Nunca dados de cartão ou conta.</span></div>
+      <div id="qa-dyn" class="stack"></div>
+      <div class="stack-sm">
+        <button class="btn" type="submit">${editing?.pendente ? 'Pronto' : 'Salvar'}</button>
+        ${editing ? '' : '<button class="btn outline" type="button" data-rapido>Salvar rápido (classifico depois)</button>'}
+        ${isParc ? '<button class="btn ghost" type="button" data-quitar>Quitar antecipado</button>' : ''}
+        ${editing ? '<button class="btn danger" type="button" data-del>Apagar</button>' : ''}
+      </div>
+    </form>`);
+
+  const dyn = $('#qa-dyn', sheet);
+  const valorEl = $('#qa-valor', sheet);
+  const obsEl = $('#qa-obs', sheet);
+  const err = $('#qa-err', sheet);
+
+  function render() {
+    const ix = D.ix();
+    const opts = catOptions(ix, st.tipo);
+    if ((st.tipo === 'gasto' || st.tipo === 'fixa') && st.catId && !opts.some(o => o.id === st.catId)) st.catId = null;
+    const fixos = st.tipo === 'fixa' ? C.fixosAtivos(ix, monthOf(st.data)) : [];
+    const metas = st.tipo === 'aporte' ? (ix.meta || []).filter(m => !m.arquivada) : [];
+    const pagtos = ix.pagto || [];
+    const v = parseMoney(valorEl.value) || 0;
+    const parcs = st.parcelado && st.n >= 2 && v > 0 ? installments(v, st.n) : null;
+    const ontem = addDays(today(), -1);
+    dyn.innerHTML = `
+      ${isParc || editing?.pendente ? '' : `<div class="chips">${chips(TIPOS, st.tipo, 'tipo')}</div>`}
+      ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
+      ${opts.length && !(st.tipo === 'fixa' && st.fixoId) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
+      ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
+      <div class="field"><span class="lbl">Data</span>
+        <div class="row">
+          <div class="chips">
+            <button type="button" class="chip ${st.data === today() ? 'on' : ''}" data-dia="${today()}">Hoje</button>
+            <button type="button" class="chip ${st.data === ontem ? 'on' : ''}" data-dia="${ontem}">Ontem</button>
+          </div>
+          <input class="input grow" type="date" id="qa-data" value="${st.data}" style="min-width:0">
+        </div></div>
+      ${pagtos.length && st.tipo !== 'invest' && st.tipo !== 'aporte' ? `<div class="field"><span class="lbl">Como pagou <span class="muted">(opcional)</span></span><div class="chips scroll">${chips(pagtos.map(p => ({ id: p.id, nome: p.nome, ic: pagtoIc(p) })), st.pagto, 'pagto')}</div></div>` : ''}
+      ${st.tipo === 'gasto' && (!editing || isParc) ? `
+        <label class="switch"><span>Parcelado?</span><input type="checkbox" id="qa-parc" ${st.parcelado ? 'checked' : ''} ${isParc ? 'disabled' : ''}></label>
+        ${st.parcelado ? `<div class="field"><span class="lbl">Número de parcelas (o valor acima é o total)</span>
+          <input class="input" id="qa-n" inputmode="numeric" value="${st.n}"></div>
+          ${parcs ? `<div class="notice">${icon('calendar')}<div>Isso compromete <b>${money(parcs[1] ?? parcs[0])} por mês</b> do seu salário até <b>${esc(fmtMonthShort(addMonths(monthOf(st.data), st.n - 1)))}</b>.</div></div>` : ''}` : ''}` : ''}
+    `;
+  }
+  render();
+  if (!editing) setTimeout(() => valorEl.focus(), 280);
+
+  // typing a place I used before picks its category
+  obsEl.addEventListener('input', () => {
+    const m = mem.get(C.chave(obsEl.value));
+    if (m && st.auto && (st.tipo === 'gasto' || st.tipo === 'fixa') && m.tipo === st.tipo) {
+      st.catId = m.catId;
+      if (m.pagto && !st.pagto) st.pagto = m.pagto;
+      render();
+    }
+  });
+
+  sheet.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const ds = b.dataset;
+    if ('x' in ds) return closeSheet();
+    if (ds.tipo) { st.tipo = ds.tipo; st.catId = null; st.fixoId = null; st.metaId = null; if (st.tipo !== 'gasto') st.parcelado = false; }
+    else if (ds.cat) { st.catId = ds.cat; st.auto = false; }
+    else if (ds.fixo) {
+      st.fixoId = st.fixoId === ds.fixo ? null : ds.fixo;
+      const f = D.get(st.fixoId);
+      if (f && !valorEl.value) valorEl.value = fmtMoneyPlain(f.valorPrevisto);
+      if (f && !obsEl.value) obsEl.value = f.nome;
+    }
+    else if (ds.meta) st.metaId = ds.meta;
+    else if (ds.dia) st.data = ds.dia;
+    else if (ds.pagto) st.pagto = st.pagto === ds.pagto ? null : ds.pagto;
+    else if ('rapido' in ds) return salvarRapido();
+    else if ('del' in ds) return apagar();
+    else if ('quitar' in ds) return quitar();
+    else return;
+    render();
+  });
+  sheet.addEventListener('change', (e) => {
+    if (e.target.id === 'qa-data' && e.target.value) { st.data = e.target.value; render(); }
+    if (e.target.id === 'qa-parc') { st.parcelado = e.target.checked; render(); }
+    if (e.target.id === 'qa-n') { st.n = Math.min(48, Math.max(2, parseInt(e.target.value, 10) || 2)); render(); }
+  });
+  valorEl.addEventListener('input', () => { if (st.parcelado) render(); err.hidden = true; });
+
+  async function salvarRapido() {
+    const v = parseMoney(valorEl.value);
+    if (!v || v <= 0) return showErr('Digite o valor.');
+    const texto = obsEl.value.trim().slice(0, 60);
+    if (hasCardNumber(texto)) return showErr(NO_CARD);
+    const rec = await D.save({ kind: 'lanc', pendente: true, valor: v, texto, data: st.data, origem: 'app' });
+    closeSheet();
+    toast('Salvo em Pendentes', { action: 'Desfazer', onAction: () => D.remove(rec.id) });
+  }
+
+  async function apagar() {
+    const ok = await confirmSheet('Apagar este lançamento?', 'Ele vai para a Lixeira por 30 dias e pode ser restaurado.', { ok: 'Apagar', danger: true });
+    if (!ok) return;
+    await D.remove(editing.id);
+    toast('Movido para a Lixeira', { action: 'Desfazer', onAction: () => D.restore(editing.id) });
+  }
+
+  async function quitar() {
+    const mes = thisMonth();
+    const ok = await confirmSheet('Quitar antecipado?', `As parcelas que faltam passam a contar em ${esc(fmtMonthShort(mes))}.`, { ok: 'Quitar' });
+    if (!ok) return;
+    await D.save({ ...editing, quitadoMes: mes });
+    toast('Parcelas quitadas');
+  }
+
+  function showErr(msg) { err.textContent = msg; err.hidden = false; valorEl.focus(); }
+
+  $('#qa', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = parseMoney(valorEl.value);
+    if (!v || v <= 0) return showErr('Digite um valor maior que zero.');
+    const obs = obsEl.value.trim().slice(0, 60);
+    if (hasCardNumber(obs)) return showErr(NO_CARD);
+    const fixo = st.fixoId ? D.get(st.fixoId) : null;
+    const catId = st.tipo === 'fixa' && fixo ? fixo.catId : st.catId;
+    if ((st.tipo === 'gasto' || st.tipo === 'fixa') && !catId) return showErr('Escolha uma categoria.');
+    if (st.tipo === 'aporte' && !st.metaId) return showErr('Escolha a meta.');
+
+    let saved;
+    if (isParc) {
+      saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs });
+    } else if (st.parcelado && st.tipo === 'gasto') {
+      saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs });
+      if (editing) await D.remove(editing.id);
+    } else {
+      const fields = {
+        kind: 'lanc', tipo: st.tipo, valor: v, data: st.data, catId: catId || null,
+        fixoId: st.tipo === 'fixa' ? st.fixoId : null, metaId: st.tipo === 'aporte' ? st.metaId : null,
+        pagto: st.tipo === 'gasto' || st.tipo === 'fixa' ? st.pagto : null, obs, pendente: false,
+      };
+      const { texto, origem, ...rest } = editing || {};
+      saved = await D.save({ ...rest, ...fields });
+    }
+    await D.saveSettings({ ultimo: { pagto: st.pagto } });
+    closeSheet();
+    if (!editing) toast('Salvo', { action: 'Desfazer', onAction: () => D.remove(saved.id), ms: 5000 });
+    else toast('Alterado');
+  });
+}
+
+// ---------------------------------------------------------------- fixed bill payment
+
+export function pagarFixo(ctx, fixo, mes) {
+  quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: fixo.valorPrevisto || 0, obs: fixo.nome, data: mes !== thisMonth() ? dateIn(mes, fixo.diaVenc || 1) : today() });
+}
+
+// ---------------------------------------------------------------- income
+
+export function recebiSheet(ctx, { editing = null, tipo = 'base' } = {}) {
+  const st = { tipo: editing?.tipo || tipo };
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${editing ? 'Editar entrada' : 'Recebi'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="rc">
+      ${moneyInput('rc-valor', editing?.valor, { autofocus: !editing })}
+      <div id="rc-err" class="err center" hidden></div>
+      <div class="field"><div class="seg" id="rc-tipo"></div><span class="hint" id="rc-hint"></span></div>
+      <div class="field"><label for="rc-obs">De onde</label><input class="input" id="rc-obs" maxlength="60" value="${esc(editing?.obs || '')}" placeholder="Opcional"></div>
+      <div class="field"><label for="rc-data">Data</label><input class="input" type="date" id="rc-data" value="${editing?.data || today()}"></div>
+      <button class="btn" type="submit">Salvar</button>
+      ${editing ? '<button class="btn danger" type="button" data-del>Apagar</button>' : ''}
+    </form>`);
+  const render = () => {
+    $('#rc-tipo', sheet).innerHTML = `
+      <button type="button" class="${st.tipo === 'base' ? 'on' : ''}" data-tipo="base">Salário</button>
+      <button type="button" class="${st.tipo === 'freela' ? 'on' : ''}" data-tipo="freela">Freela / extra</button>`;
+    const g = D.settings().freelaGuardar ?? C.DEFAULTS.freelaGuardar;
+    $('#rc-hint', sheet).textContent = st.tipo === 'base'
+      ? 'O que dá para contar todo mês. Todas as contas fixas precisam caber aqui.'
+      : `Tudo acima do salário. ${fmtPct(g)} vai para guardar.`;
+  };
+  render();
+  if (!editing) setTimeout(() => $('#rc-valor', sheet).focus(), 280);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.tipo) { st.tipo = b.dataset.tipo; render(); }
+    if ('del' in b.dataset) { await D.remove(editing.id); closeSheet(); toast('Movido para a Lixeira', { action: 'Desfazer', onAction: () => D.restore(editing.id) }); }
+  });
+  $('#rc', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = parseMoney($('#rc-valor', sheet).value);
+    const er = $('#rc-err', sheet);
+    if (!v || v <= 0) { er.textContent = 'Digite o valor.'; er.hidden = false; return; }
+    const obs = $('#rc-obs', sheet).value.trim().slice(0, 60);
+    if (hasCardNumber(obs)) { er.textContent = NO_CARD; er.hidden = false; return; }
+    const data = $('#rc-data', sheet).value || today();
+    const rec = await D.save({ ...(editing || {}), kind: 'renda', tipo: st.tipo, valor: v, data, obs, separado: editing?.separado || false });
+    // first salary ever: it becomes the renda base
+    if (st.tipo === 'base' && !(D.ix().base || []).length) await D.save({ kind: 'base', mes: monthOf(data), valor: v });
+    closeSheet();
+    if (st.tipo === 'freela' && !rec.separado) setTimeout(() => freelaSheet(ctx, rec), 300);
+    else toast('Entrada salva');
+  });
+}
+
+// Salário (renda base) from a month on.
+export function baseSheet(ctx) {
+  const ix = D.ix();
+  const mes = thisMonth();
+  const atual = C.baseDe(ix, mes);
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">Meu salário</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="bs">
+      ${moneyInput('bs-valor', atual, { autofocus: true })}
+      <p class="small ink2" style="margin:0">O que cai todo mês, sem contar freelas. Vale de ${esc(fmtMonthShort(mes))} em diante; os meses passados continuam como estavam.</p>
+      <button class="btn" type="submit">Salvar</button>
+    </form>`);
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) closeSheet(); });
+  $('#bs', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = parseMoney($('#bs-valor', sheet).value);
+    if (v == null || v < 0) return;
+    const old = (ix.base || []).find(b => b.mes === mes);
+    await D.save({ ...(old || { kind: 'base', mes }), valor: v });
+    closeSheet();
+    toast('Salário salvo');
+  });
+}
+
+// Freela: most of it goes to saving. The app nudges when curtir grows.
+export function freelaSheet(ctx, renda) {
+  const ix = D.ix();
+  const g = D.settings().freelaGuardar ?? C.DEFAULTS.freelaGuardar;
+  const s = C.separarFreela(renda.valor, g);
+  const metas = (ix.meta || []).filter(m => !m.arquivada);
+  let destino = metas[0]?.id || 'invest';
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">Separar agora?</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <div class="stack">
+      <p class="ink2 small" style="margin:0">Freela de ${money(renda.valor)}. Regra: ${esc(fmtPct(g))} para guardar e o resto para curtir. As contas do mês ficam com o salário.</p>
+      <div class="field"><span class="lbl">Guardar</span>${moneyInput('fr-g', s.guardar, { big: false })}
+        <div class="chips scroll">${chips([...metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), { id: 'invest', nome: 'Investimento', ic: 'sprout' }], destino, 'dc')}</div></div>
+      <div class="field"><span class="lbl">Para curtir</span>${moneyInput('fr-c', s.curtir, { big: false })}</div>
+      <div id="fr-msg" class="small"></div>
+      <div id="fr-err" class="err" hidden></div>
+      <button class="btn" data-ok>Separar</button>
+      <button class="btn ghost" data-x>Depois</button>
+    </div>`);
+  const gEl = $('#fr-g', sheet);
+  const cEl = $('#fr-c', sheet);
+  const upd = (from) => {
+    const a = parseMoney(from.value) || 0;
+    const other = from === gEl ? cEl : gEl;
+    other.value = fmtMoneyPlain(Math.max(0, renda.valor - a));
+    const curtir = parseMoney(cEl.value) || 0;
+    const pct = Math.round((curtir * TOTAL_BPS) / renda.valor);
+    $('#fr-msg', sheet).innerHTML = curtir > s.curtir
+      ? `<span class="warn">Curtir está em ${esc(fmtPct(pct))}. Guardando a regra, seriam ${money(curtir - s.curtir)} a mais para as metas.</span>`
+      : curtir === 0 ? `<span class="good">${icon('check')} Tudo guardado. Arrasou!</span>` : '';
+  };
+  gEl.addEventListener('input', () => upd(gEl));
+  cEl.addEventListener('input', () => upd(cEl));
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.dc) { destino = b.dataset.dc; $$('[data-dc]', sheet).forEach(x => x.classList.toggle('on', x.dataset.dc === destino)); return; }
+    if ('ok' in b.dataset) {
+      const guardar = parseMoney(gEl.value) || 0;
+      const curtir = parseMoney(cEl.value) || 0;
+      if (guardar + curtir !== renda.valor) {
+        const er = $('#fr-err', sheet);
+        er.textContent = `A soma precisa dar ${fmtMoney(renda.valor)} (está ${fmtMoney(guardar + curtir)}).`;
+        er.hidden = false;
+        return;
+      }
+      const recs = [];
+      if (guardar > 0) recs.push({ kind: 'lanc', tipo: destino === 'invest' ? 'invest' : 'aporte', metaId: destino === 'invest' ? null : destino, valor: guardar, data: renda.data, voluntario: true, obs: 'Parte do freela' });
+      recs.push({ ...renda, separado: true, curtir });
+      await D.saveMany(recs);
+      closeSheet();
+      toast(`Separado. ${fmtMoney(guardar)} guardados, ${fmtMoney(curtir)} para curtir.`);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- meta
+
+export const SKETCHES = ['aviao', 'casa', 'mapa', 'cartao', 'lampada', 'hamburguer', 'grafico'];
+const META_ICONS = [...SKETCHES, 'piggy', 'pulse', 'dumbbell', 'cap', 'car', 'heart', 'gift', 'sparkle'];
+
+export function metaArt(icone) {
+  if (SKETCHES.includes(icone)) return `<img class="art-img" src="assets/art/sketch/${icone}.png" alt="">`;
+  return icon(icone || 'target');
+}
+
+export function metaForm(ctx, editing = null) {
+  const st = { icone: editing?.icone || 'aviao' };
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${editing ? 'Editar meta' : 'Nova meta'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="mf">
+      <div class="field"><label for="mf-nome">Nome</label><input class="input" id="mf-nome" required maxlength="40" value="${esc(editing?.nome || '')}" placeholder="Viagem"></div>
+      <div class="field"><label for="mf-frase">Frase</label><input class="input" id="mf-frase" maxlength="60" value="${esc(editing?.frase || '')}" placeholder="Conhecer um lugar novo."></div>
+      <div class="field"><label for="mf-alvo">Quanto quero juntar</label>${moneyInput('mf-alvo', editing?.alvo, { big: false })}</div>
+      <div class="grid2">
+        <div class="field"><label for="mf-prazo">Até quando</label><input class="input" type="month" id="mf-prazo" value="${esc(editing?.prazo || '')}"></div>
+        <div class="field"><label for="mf-mensal">Por mês</label>${moneyInput('mf-mensal', editing?.aporteMensal ?? null, { big: false })}</div>
+      </div>
+      <div class="field"><span class="lbl">Desenho</span><div class="chips">${META_ICONS.map(i => `<button type="button" class="chip goal-ic ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${SKETCHES.includes(i) ? `<img class="art-img" src="assets/art/sketch/${i}.png" alt="" style="width:26px;height:26px;object-fit:contain">` : icon(i)}</button>`).join('')}</div></div>
+      <button class="btn" type="submit">Salvar</button>
+      ${editing ? `<button class="btn outline" type="button" data-arq>${editing.arquivada ? 'Voltar para ativas' : 'Marcar como concluída'}</button><button class="btn danger" type="button" data-del>Apagar</button>` : ''}
+    </form>`);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.ic) { st.icone = b.dataset.ic; $$('[data-ic]', sheet).forEach(x => x.classList.toggle('on', x === b)); }
+    if ('arq' in b.dataset) { await D.save({ ...editing, arquivada: !editing.arquivada }); closeSheet(); }
+    if ('del' in b.dataset) {
+      if (await confirmSheet('Apagar esta meta?', 'Os valores já guardados continuam nos lançamentos.', { ok: 'Apagar', danger: true })) { await D.remove(editing.id); ctx.go('#/metas'); }
+    }
+  });
+  $('#mf', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nome = $('#mf-nome', sheet).value.trim();
+    if (!nome) return;
+    await D.save({
+      ...(editing || { kind: 'meta', desde: thisMonth() }),
+      nome, frase: $('#mf-frase', sheet).value.trim(), icone: st.icone,
+      alvo: parseMoney($('#mf-alvo', sheet).value) || 0,
+      prazo: $('#mf-prazo', sheet).value || null,
+      aporteMensal: parseMoney($('#mf-mensal', sheet).value) || 0,
+    });
+    closeSheet();
+    toast('Meta salva');
+  });
+}
+
+// ---------------------------------------------------------------- fixed cost / subscription
+
+export function fixoForm(ctx, editing = null, preset = {}) {
+  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura };
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${editing ? 'Editar conta fixa' : st.assinatura ? 'Nova assinatura' : 'Nova conta fixa'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="ff">
+      <div class="field"><label for="ff-nome">Nome</label><input class="input" id="ff-nome" required maxlength="40" value="${esc(editing?.nome || preset.nome || '')}" placeholder="Aluguel, Spotify..."></div>
+      <div class="field"><span class="lbl">Categoria</span><div class="chips scroll" id="ff-cats"></div></div>
+      <div class="grid2">
+        <div class="field"><label for="ff-valor">Valor esperado</label>${moneyInput('ff-valor', editing?.valorPrevisto ?? preset.valor ?? null, { big: false })}</div>
+        <div class="field"><label for="ff-dia">Dia do vencimento</label><input class="input" id="ff-dia" inputmode="numeric" value="${editing?.diaVenc || preset.dia || ''}" placeholder="10"></div>
+      </div>
+      <label class="switch"><span>É uma assinatura?<br><span class="hint">Streaming, apps, nuvem, clube...</span></span><input type="checkbox" id="ff-ass" ${st.assinatura ? 'checked' : ''}></label>
+      <label class="switch"><span>Anual (IPVA, seguro...)<br><span class="hint">Vira uma provisão de 1/12 por mês</span></span><input type="checkbox" id="ff-anual" ${st.anual ? 'checked' : ''}></label>
+      <div class="field" id="ff-mv" ${st.anual ? '' : 'hidden'}><label for="ff-mes">Mês do vencimento (1 a 12)</label><input class="input" id="ff-mes" inputmode="numeric" value="${editing?.mesVenc || ''}"></div>
+      <button class="btn" type="submit">Salvar</button>
+      ${editing ? '<button class="btn danger" type="button" data-del>Encerrar (cancelei)</button>' : ''}
+    </form>`);
+  const renderCats = () => {
+    const cats = C.catsOf(D.ix(), 'fixo').filter(c => !c.arquivada);
+    if (!st.catId || !cats.some(c => c.id === st.catId)) {
+      st.catId = (st.assinatura && cats.find(c => /assinatura/i.test(c.nome))?.id) || cats[0]?.id || null;
+    }
+    $('#ff-cats', sheet).innerHTML = chips(cats.map(c => ({ id: c.id, nome: c.nome, ic: c.icone })), st.catId, 'cat');
+  };
+  renderCats();
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.cat) { st.catId = b.dataset.cat; renderCats(); }
+    if ('del' in b.dataset) {
+      if (await confirmSheet('Encerrar esta conta?', 'Ela sai dos fixos a partir deste mês. Os pagamentos antigos continuam.', { ok: 'Encerrar', danger: true })) {
+        await D.save({ ...editing, ate: addMonths(thisMonth(), -1) });
+        closeSheet();
+      }
+    }
+  });
+  $('#ff-anual', sheet).addEventListener('change', (e) => { st.anual = e.target.checked; $('#ff-mv', sheet).hidden = !st.anual; });
+  $('#ff', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nome = $('#ff-nome', sheet).value.trim();
+    if (!nome) return;
+    if (hasCardNumber(nome)) return toast(NO_CARD);
+    await D.save({
+      ...(editing || { kind: 'fixo', desde: preset.desde || thisMonth() }),
+      nome, catId: st.catId, valorPrevisto: parseMoney($('#ff-valor', sheet).value) || 0,
+      diaVenc: Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
+      assinatura: $('#ff-ass', sheet).checked,
+      anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
+    });
+    closeSheet();
+    toast('Salvo');
+  });
+}
+
+// ---------------------------------------------------------------- categories
+
+export function catForm(ctx, editing = null) {
+  const st = { grupo: editing?.grupo || 'variavel', icone: editing?.icone || 'dots' };
+  const ICS = ['cart', 'bag', 'fork', 'coffee', 'phone', 'car', 'bus', 'fuel', 'pill', 'pulse', 'sparkle', 'shirt', 'ticket', 'plane', 'gift', 'sofa', 'home', 'bolt', 'wifi', 'play', 'dumbbell', 'book', 'cap', 'paw', 'heart', 'star', 'receipt', 'dots'];
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${editing ? 'Editar categoria' : 'Nova categoria'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="cf">
+      <div class="field"><label for="cf-nome">Nome</label><input class="input" id="cf-nome" required maxlength="30" value="${esc(editing?.nome || '')}"></div>
+      <div class="field"><span class="lbl">Tipo</span><div class="chips">${chips([{ id: 'variavel', nome: 'Do dia a dia' }, { id: 'fixo', nome: 'Conta fixa' }], st.grupo, 'grupo')}</div></div>
+      <label class="switch"><span>É um extra (não essencial)?<br><span class="hint">Conta no Guardado x Extras. Saúde e farmácia nunca são extras.</span></span><input type="checkbox" id="cf-extra" ${editing?.extra ? 'checked' : ''}></label>
+      <div class="field"><span class="lbl">Ícone</span><div class="chips">${ICS.map(i => `<button type="button" class="chip ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${icon(i)}</button>`).join('')}</div></div>
+      <button class="btn" type="submit">Salvar</button>
+      ${editing ? `<button class="btn danger" type="button" data-arq>${editing.arquivada ? 'Desarquivar' : 'Arquivar'}</button>` : ''}
+    </form>`);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.grupo) { st.grupo = b.dataset.grupo; $$('[data-grupo]', sheet).forEach(x => x.classList.toggle('on', x === b)); }
+    if (b.dataset.ic) { st.icone = b.dataset.ic; $$('[data-ic]', sheet).forEach(x => x.classList.toggle('on', x === b)); }
+    if ('arq' in b.dataset) { await D.save({ ...editing, arquivada: !editing.arquivada }); closeSheet(); }
+  });
+  $('#cf', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nome = $('#cf-nome', sheet).value.trim();
+    if (!nome) return;
+    await D.save({ ...(editing || { kind: 'cat', ordem: 100 }), nome, grupo: st.grupo, icone: st.icone, extra: $('#cf-extra', sheet).checked });
+    closeSheet();
+    toast('Categoria salva');
+  });
+}
+
+// ---------------------------------------------------------------- payment methods
+
+export function pagtoForm(ctx, editing = null) {
+  const st = { tipo: editing?.tipo || 'credito' };
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${editing ? 'Editar' : 'Nova forma de pagamento'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="pf">
+      <div class="field"><label for="pf-nome">Apelido</label><input class="input" id="pf-nome" maxlength="30" required value="${esc(editing?.nome || '')}" placeholder="Crédito roxinho"></div>
+      <div class="chips">${[['credito', 'Crédito'], ['debito', 'Débito'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro']].map(([k, l]) => `<button type="button" class="chip ${st.tipo === k ? 'on' : ''}" data-tipo="${k}">${l}</button>`).join('')}</div>
+      <div class="grid2" id="pf-dias" ${st.tipo === 'credito' ? '' : 'hidden'}>
+        <div class="field"><label for="pf-f">Dia que fecha</label><input class="input" id="pf-f" inputmode="numeric" value="${editing?.fechamento || ''}"></div>
+        <div class="field"><label for="pf-v">Dia que vence</label><input class="input" id="pf-v" inputmode="numeric" value="${editing?.vencimento || ''}"></div>
+      </div>
+      <span class="hint">Nunca coloque número de cartão ou conta.</span>
+      <button class="btn" type="submit">Salvar</button>
+      ${editing ? '<button class="btn danger" type="button" data-del>Apagar</button>' : ''}
+    </form>`);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.tipo) { st.tipo = b.dataset.tipo; $$('[data-tipo]', sheet).forEach(x => x.classList.toggle('on', x === b)); $('#pf-dias', sheet).hidden = st.tipo !== 'credito'; }
+    if ('del' in b.dataset) { await D.remove(editing.id); closeSheet(); }
+  });
+  $('#pf', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const n = $('#pf-nome', sheet).value.trim();
+    if (!n) return;
+    if (/\d{4,}/.test(n)) return toast(NO_CARD);
+    const dia = (id) => { const v = parseInt($(id, sheet).value, 10); return v >= 1 && v <= 31 ? v : null; };
+    await D.save({ ...(editing || { kind: 'pagto' }), nome: n, tipo: st.tipo, fechamento: st.tipo === 'credito' ? dia('#pf-f') : null, vencimento: st.tipo === 'credito' ? dia('#pf-v') : null });
+    closeSheet();
+  });
+}
