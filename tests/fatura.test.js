@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerFatura, separarLinhas, sugerirCategoria, planoDaParcela, jaLancado, mascarar } from '../js/core/fatura.js';
+import { lerFatura, separarLinhas, sugerirCategoria, planoDaParcela, jaLancado, mascarar, semBanco } from '../js/core/fatura.js';
 
 test('Nubank style: "12 SET  place  R$ value", installments, refunds, payments', () => {
   const linhas = [
@@ -19,7 +19,7 @@ test('Nubank style: "12 SET  place  R$ value", installments, refunds, payments',
     'Algo estranho 12,00',
   ];
   const r = lerFatura(linhas, { ref: '2026-10' });
-  assert.equal(r.banco, 'nubank');
+  assert.deepEqual(r.estilos, ['dd mês']);
   assert.equal(r.vencimento, '2026-10-05');
   assert.equal(r.total, 130440);
   assert.equal(r.pagamentos.length, 1);
@@ -45,7 +45,7 @@ test('Itaú style: "dd/mm  PLACE  03/10  value", previous year when the month is
     '05/01/2027 CAFETERIA DO CENTRO 12,50',
     'Total desta fatura 258,30',
   ], { ref: '2027-01' });
-  assert.equal(r.banco, 'itau');
+  assert.deepEqual(r.estilos.sort(), ['dd/mm', 'dd/mm/aaaa']);
   assert.deepEqual(r.itens.map(i => [i.data, i.valor, i.parcela]), [
     ['2026-12-28', 4590, null],
     ['2027-01-02', 19990, { i: 2, n: 5 }],
@@ -65,6 +65,8 @@ test('the report never shows long numbers', () => {
   assert.equal(mascarar('CPF 123.456.789-00'), 'CPF ###.###.###-##');
   assert.equal(mascarar('Uber 23,90'), 'Uber 23,90');
   assert.equal(mascarar('02/09 TV 1.234,56'), '02/09 TV 1.234,56');
+  assert.equal(semBanco('Nu Pagamentos S.A. 12,00'), '[banco] S.A. 12,00');
+  assert.equal(semBanco('Itaú Unibanco'), '[banco]');
 });
 
 test('categories: my past choice first, then a rule', () => {
