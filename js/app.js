@@ -1,0 +1,292 @@
+// Boot, router and global actions.
+
+import * as D from './data.js';
+import * as C from './core/calc.js';
+import * as S from './ui/screens.js';
+import * as F from './ui/forms.js';
+import * as K from './ui/cartoes.js';
+import * as Sync from './sync.js';
+import { thisMonth, today, fmtDate } from './core/dates.js';
+import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
+import { icon } from './ui/icons.js';
+import { onAct } from './ui/dom.js';
+import { wireCharts } from './ui/chart.js';
+import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
+import { requestPersistence } from './store.js';
+
+const VERSION = '0.2.0';
+const view = document.getElementById('view');
+const nav = document.getElementById('nav');
+
+const state = { mes: thisMonth(), periodo: 'mes', filtro: 'todos', setup: 'intro' };
+
+const ctx = {
+  state,
+  version: VERSION,
+  go: (to) => { if (location.hash === to) render(); else location.hash = to; },
+  back: () => { if (state.canBack && history.length > 1) history.back(); else ctx.go('#/inicio'); },
+  render: () => render(),
+};
+
+const ROUTES = {
+  inicio: () => S.inicio(ctx),
+  lancamentos: () => S.lancamentos(ctx),
+  cartoes: () => K.cartoesScreen(ctx),
+  fatura: (id) => K.faturaScreen(ctx, id),
+  metas: () => S.metasScreen(ctx),
+  meta: (id) => S.metaScreen(ctx, id),
+  mais: () => S.mais(ctx),
+  diagnostico: () => S.diagnosticoScreen(ctx),
+  orcamento: () => S.orcamentoScreen(ctx),
+  pendentes: () => S.pendentesScreen(ctx),
+  renda: () => S.rendaScreen(ctx),
+  fixos: () => S.fixosScreen(ctx),
+  categorias: () => S.categoriasScreen(ctx),
+  lixeira: () => S.lixeiraScreen(ctx),
+  ajustes: () => S.ajustesScreen(ctx),
+};
+const TABS = { inicio: 'inicio', lancamentos: 'lancamentos', cartoes: 'cartoes', fatura: 'cartoes' };
+
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, '') || 'inicio';
+  const [path] = h.split('?');
+  const [name, id] = path.split('/');
+  return { name, id: id ? decodeURIComponent(id) : null };
+}
+
+let lastRoute = '';
+function render() {
+  const s = D.settings();
+  document.body.classList.toggle('ocultar', !!s.ocultar);
+  const route = parseHash();
+  if (s.iniciado) state.setup = 'intro';
+  const out = !s.iniciado ? S.welcome(ctx) : (ROUTES[route.name] || ROUTES.inicio)(route.id);
+  const key = `${s.iniciado}/${route.name}/${route.id || ''}`;
+  const keepScroll = key === lastRoute;
+  const y = window.scrollY;
+  view.innerHTML = out.html;
+  out.mount?.(view);
+  wireCharts(view);
+  const showNav = out.nav !== false && s.iniciado;
+  nav.hidden = !showNav;
+  document.body.classList.toggle('no-nav', !showNav);
+  const tab = TABS[route.name] || (ROUTES[route.name] && route.name !== 'inicio' ? 'mais' : 'inicio');
+  for (const a of nav.querySelectorAll('a[data-tab]')) a.classList.toggle('on', a.dataset.tab === tab);
+  if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  lastRoute = key;
+}
+
+function renderNav() {
+  nav.innerHTML = `<div class="nav-inner">
+    <a href="#/inicio" data-tab="inicio">${icon('home')}Início</a>
+    <a href="#/lancamentos" data-tab="lancamentos">${icon('list')}Lançamentos</a>
+    <button class="fab" data-act="add" aria-label="Novo lançamento">${icon('plus')}</button>
+    <a href="#/cartoes" data-tab="cartoes">${icon('card')}Cartões</a>
+    <a href="#/mais" data-tab="mais">${icon('dots')}Mais</a>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- files
+
+function download(name, text, type) {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// CSV for Excel / Google Sheets in Brazil: ";" separator, "," decimals.
+function csv() {
+  const ix = D.ix();
+  const cm = C.catMap(ix);
+  const pg = (id) => D.get(id)?.nome || '';
+  const rows = [['Data', 'Tipo', 'Onde / o quê', 'Categoria', 'Valor', 'Como pagou', 'Parcela']];
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const TIPO = { gasto: 'Gasto', fixa: 'Conta fixa', invest: 'Guardei', aporte: 'Meta' };
+  const all = [];
+  for (const l of (ix.lanc || []).filter(l => !l.pendente)) all.push([l.data, TIPO[l.tipo] || l.tipo, l.obs || '', cm.get(l.catId)?.nome || D.get(l.metaId)?.nome || '', fmtMoneyPlain(l.valor), pg(l.pagto), '']);
+  for (const p of ix.parc || []) for (const x of C.parcelasDe(p)) all.push([x.dia, 'Parcela', p.obs || '', cm.get(p.catId)?.nome || '', fmtMoneyPlain(x.valor), pg(p.pagto), `${x.i}/${x.n}`]);
+  for (const r of ix.renda || []) all.push([r.data, r.tipo === 'freela' ? 'Freela' : 'Salário', r.obs || '', '', fmtMoneyPlain(r.valor), '', '']);
+  all.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  for (const r of all) rows.push([fmtDate(r[0]), ...r.slice(1)]);
+  return '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n');
+}
+
+// ---------------------------------------------------------------- actions
+
+function editRecord(id) {
+  const r = D.get(id);
+  if (!r) return;
+  if (r.kind === 'renda') return F.recebiSheet(ctx, { editing: r });
+  F.quickAdd(ctx, { editing: r });
+}
+
+onAct(document.body, {
+  back: () => ctx.back(),
+  go: (d) => ctx.go(d.to),
+  add: () => F.quickAdd(ctx),
+  periodo: (d) => { state.periodo = d.v; render(); },
+  mes: (d) => { state.mes = d.mes; render(); },
+  filtro: (d) => { state.filtro = d.v; render(); },
+  catfiltro: (d) => { state.catFiltro = d.id || null; render(); },
+  vercat: (d) => { state.catFiltro = d.id || null; state.filtro = 'gastos'; ctx.go('#/lancamentos'); },
+  diagaba: (d) => { state.diagAba = d.v; render(); },
+  metasaba: (d) => { state.metasAba = d.v; render(); },
+  ocultar: () => D.saveSettings({ ocultar: !D.settings().ocultar }),
+  meta: (d) => ctx.go(`#/meta/${d.id}`),
+  edit: (d) => editRecord(d.id),
+  editrenda: (d) => editRecord(d.id),
+  classificar: (d) => F.quickAdd(ctx, { editing: D.get(d.id) }),
+  freela: (d) => F.freelaSheet(ctx, D.get(d.id)),
+  pagar: (d) => F.pagarFixo(ctx, D.get(d.id), state.mes),
+  editfixo: (d) => F.fixoForm(ctx, D.get(d.id)),
+  novofixo: () => F.fixoForm(ctx),
+  novaassinatura: () => F.fixoForm(ctx, null, { assinatura: true }),
+  virarassinatura: (d) => F.fixoForm(ctx, null, { assinatura: true, nome: d.nome, valor: Number(d.valor), dia: Number(d.dia), desde: thisMonth() }),
+  recebi: () => F.recebiSheet(ctx),
+  base: () => F.baseSheet(ctx),
+  novameta: () => F.metaForm(ctx),
+  editmeta: (d) => F.metaForm(ctx, D.get(d.id)),
+  aportar: (d) => F.quickAdd(ctx, { tipo: 'aporte', metaId: d.id }),
+  editcat: (d) => F.catForm(ctx, D.get(d.id)),
+  novacat: () => F.catForm(ctx),
+  novopagto: () => F.pagtoForm(ctx),
+  editpagto: (d) => F.pagtoForm(ctx, D.get(d.id)),
+  usarorc: async () => { await S.usarOrcamento(view); },
+  restaurar: async (d) => { await D.restore(d.id); toast('Restaurado'); },
+  salvarregra: async () => {
+    const v = parsePct(document.getElementById('rn-g').value);
+    if (v == null || v > 10000) return toast('Use um número de 0 a 100.');
+    await D.saveSettings({ freelaGuardar: v });
+    toast(v < C.DEFAULTS.freelaGuardar ? 'Salvo. Lembrete: o combinado era guardar pelo menos 90%.' : 'Regra salva');
+  },
+  salvarnome: async () => {
+    await D.saveSettings({ nome: document.getElementById('aj-nome').value.trim().slice(0, 20) || 'Gabi' });
+    toast('Nome salvo');
+  },
+  recomecar: async () => {
+    if (await confirmSheet('Recomeçar o diagnóstico?', 'Os 30 dias passam a contar a partir de hoje. Nenhum lançamento é apagado.', { ok: 'Recomeçar' })) {
+      await D.saveSettings({ diagnosticoInicio: today() });
+      toast('Diagnóstico recomeçado');
+    }
+  },
+  tema: (d) => { D.saveSettings({ tema: d.v }); applyTheme(); },
+  backup: () => download(`gf-finance-backup-${today()}.json`, JSON.stringify(D.exportBackup(), null, 1), 'application/json'),
+  csv: () => download(`gf-finance-${today()}.csv`, csv(), 'text/csv;charset=utf-8'),
+  apagartudo: async () => {
+    if (await confirmSheet('Apagar tudo deste celular?', 'Baixe um backup antes. Isso não pode ser desfeito.', { ok: 'Apagar tudo', danger: true })) {
+      await D.resetAll();
+      state.setup = 'intro';
+      ctx.go('#/inicio');
+    }
+  },
+  // cards, bills, installments
+  novocartao: () => K.cartaoForm(ctx),
+  editcartao: (d) => K.cartaoForm(ctx, D.get(d.id)),
+  pagarfatura: (d) => K.pagarFaturaSheet(ctx, d.id, d.vence),
+  saldoinicial: (d) => K.saldoInicialSheet(ctx, d.id, d.vence),
+  apagarpagfat: async (d) => {
+    if (await confirmSheet('Desfazer este pagamento?', 'A fatura volta a mostrar o valor em aberto.', { ok: 'Desfazer', danger: true })) await D.remove(d.id);
+  },
+  parcexistente: () => K.parcExistenteForm(ctx),
+  // Google Sheet
+  copiarcodigo: () => K.copiarCodigo(),
+  conectar: () => K.conectar(view),
+  sincronizar: async () => {
+    try { const r = await Sync.sincronizar(); toast(r.pulado ? 'Sem internet agora. Copio quando voltar.' : 'Planilha em dia'); } catch (e) { toast(e.message); }
+  },
+  desconectar: async () => {
+    if (await confirmSheet('Desconectar a planilha?', 'Os dados continuam no celular e na planilha. Só param de ser copiados.', { ok: 'Desconectar' })) await D.saveSettings({ planilhaUrl: '' });
+  },
+  copiarsegredo: async () => {
+    try { await navigator.clipboard.writeText(D.settings().planilhaSegredo); toast('Código secreto copiado'); } catch (e) { document.getElementById('aj-seg')?.select(); }
+  },
+  entrar: () => K.entrarSheet(ctx, (e) => {
+    if (e?.target?.files) S.restoreFromFile(e, ctx, true);
+    else ctx.go('#/inicio');
+  }),
+  // setup: my real data, step by step
+  setup: async (d) => {
+    if (d.v === 'fim') {
+      await D.setupDefaults();
+      if (!D.settings().diagnosticoInicio) await D.saveSettings({ diagnosticoInicio: today() });
+      await D.saveSettings({ iniciado: true });
+      requestPersistence();
+      Sync.sincronizar().catch(() => {});
+      ctx.go('#/inicio');
+      return;
+    }
+    state.setup = d.v;
+    render();
+  },
+  setupNome: async () => {
+    const nome = document.getElementById('st-nome').value.trim().slice(0, 20) || 'Gabi';
+    const base = parseMoney(document.getElementById('st-base').value);
+    await D.saveSettings({ nome, nomeDefinido: true });
+    await D.setupDefaults();
+    if (base && base > 0) {
+      const old = (D.ix().base || []).find(b => b.mes === thisMonth());
+      await D.save({ ...(old || { kind: 'base', mes: thisMonth() }), valor: base });
+    }
+    state.setup = 'cartoes';
+    render();
+  },
+});
+
+window.addEventListener('hashchange', () => { closeSheet(true); state.canBack = true; render(); });
+
+function applyTheme() {
+  const t = D.settings().tema || 'auto';
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+}
+
+// ---------------------------------------------------------------- service worker + updates
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const ask = (w) => toast('Nova versão disponível', { action: 'Atualizar', ms: 15000, onAction: () => w.postMessage('skipWaiting') });
+    if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+
+// ---------------------------------------------------------------- boot
+
+let pendingRender = false;
+
+(async function boot() {
+  try {
+    await D.load();
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Não consegui abrir os dados deste celular. Feche e abra o app de novo.</div>';
+    return;
+  }
+  if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
+  applyTheme();
+  renderNav();
+  D.subscribe(() => {
+    if (!sheetOpen()) render(); else pendingRender = true;
+    if (D.settings().planilhaUrl && !D.settings().syncErro && D.pendentesSync().length) Sync.agendar();
+  });
+  render();
+  registerSW();
+  // copy to my sheet: now, when the internet comes back, and when the app comes back to the front
+  Sync.sincronizar().catch(() => {});
+  window.addEventListener('online', () => Sync.sincronizar().catch(() => {}));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.agendar(1500); });
+})();
+
+// re-render after a sheet closes if data changed while it was open
+const obs = new MutationObserver(() => { if (pendingRender && !sheetOpen()) { pendingRender = false; render(); } });
+obs.observe(document.body, { childList: true });

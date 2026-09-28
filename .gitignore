@@ -1,0 +1,7 @@
+# Never commit data, backups or secrets of the app
+gf-finance-backup-*.json
+gf-finance-*.csv
+*backup*.json
+*.csv
+.env
+node_modules/

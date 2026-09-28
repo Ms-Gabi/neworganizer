@@ -1,1 +1,52 @@
-# organizer
+# GF Finance Tracker
+
+*keeping up with my girls' math* ♡
+
+My personal finance app. It installs on the iPhone home screen, opens full screen and works offline.
+Goal: understand why I can't save money and where it is going.
+
+- **Diagnosis month:** for the first 30 days I only record everything. No budget.
+- **Gotinhas:** small spending that repeats (delivery, apps, coffee) and how much it adds up to per month and per year.
+- **Subscriptions:** the ones I registered plus charges that look like one (same name and amount, every month).
+- **Fixed vs variable** spending and the **cost per day**.
+- **How much was really left** each month (income minus every spending).
+- **Rule:** every recurring cost must fit in the salary. Freelas are for saving: 90% goes to savings by default.
+- Only after the diagnosis: a **suggested budget** based on what really happened.
+
+- **Cards:** every bill (open, closed, overdue, paid), the total piled up, "Paguei" to record a payment.
+- **Installments:** the ones already running when I started, and every new one, weighing on the salary of each month its bill is due.
+
+Nothing made up: the app starts empty and the setup asks for my real salary, cards, installments and fixed bills.
+All data stays on my phone (IndexedDB `gf-organizer`), with a copy in one private Google Sheet of mine.
+
+## Connect the Google Sheet (once, on a computer)
+
+1. Create a new, private Google Sheet.
+2. **Extensions → Apps Script**. Paste the code from the app (**Ajustes → Planilha Google → Copiar código**, it already has my secret code).
+3. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Authorize.
+4. Paste the web app URL in the app and tap **Testar e conectar**.
+
+On a new phone: **Log in** on the first screen, with the URL and the secret code (shown in Ajustes).
+Never a bank connection, never card or account numbers.
+
+## Publish (GitHub Pages)
+
+1. Merge this branch into `main`.
+2. **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
+3. The app lives at `https://ms-gabi.github.io/neworganizer/`.
+
+## Install on the iPhone
+
+1. Open the link in **Safari**.
+2. **Share → Add to Home Screen → Add**.
+3. Always open it from the icon.
+
+> ⚠️ Deleting the icon deletes the data on the phone. Download a backup now and then in **Mais → Ajustes → Backup**.
+
+## Develop
+
+Plain HTML, CSS and JavaScript, no build. Run locally: `python3 -m http.server` and open `http://localhost:8000`.
+Tests for the money math: `npm test` (Node 20+). Data structure: [`DATA.md`](DATA.md).
+
+On every release, bump `VERSION` in `sw.js` (and in `js/app.js`) so the phone gets the update.
+Based on [trackingfinances](https://github.com/msgabigf/trackingfinances), without the couple parts.
