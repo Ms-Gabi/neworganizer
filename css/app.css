@@ -529,3 +529,10 @@ body.sheet-open .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 12px
 .c-ant { background: var(--bad); opacity: .75; }
 .step-n { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); }
 .welcome .claim { margin-bottom: 22px; }
+
+/* app lock */
+.lockscreen { min-height: 80dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; max-width: 320px; margin: 0 auto; }
+.lockscreen .lock-ic { border-radius: 20px; box-shadow: var(--shadow); }
+.lockscreen form, .lockscreen .btn { width: 100%; }
+.lockscreen .input { font-size: 22px; letter-spacing: .4em; }
+body.privado #view, body.privado .sheet { filter: blur(18px); }
