@@ -96,7 +96,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
 
   const relatorio = () => [
     `GF Finance · relatório de importação (leitor v${F.VERSAO_LEITOR}, app ${ctx.version})`,
-    `Banco reconhecido: ${r.banco}`,
+    `Formato das datas: ${r.estilos.join(', ') || 'nenhum reconhecido'}`,
     `Páginas: ${paginas} · linhas de texto: ${linhas.length}`,
     `Fatura escolhida: vence ${fmtDate(vence)} (fecha ${fmtDate(fecha)})`,
     `Vencimento lido no PDF: ${r.vencimento ? fmtDate(r.vencimento) : 'não encontrado'}`,
@@ -107,8 +107,8 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
     `Total no PDF: ${r.total != null ? fmtMoney(r.total) : 'não encontrado'} · soma lida: ${fmtMoney(r.soma)}${r.diferenca != null ? ` · diferença: ${fmtMoney(r.diferenca)}` : ''}`,
     `Datas fora do ciclo, colocadas no fechamento: ${ajustadas}`,
     `Linhas com valor que não entendi: ${r.naoEntendidas.length}`,
-    ...r.naoEntendidas.slice(0, 25).map(l => `  · ${F.mascarar(l)}`),
-    ...(r.itens.length ? [] : ['Primeiras linhas do PDF:', ...linhas.filter(l => l.trim()).slice(0, 25).map(l => `  · ${F.mascarar(l)}`)]),
+    ...r.naoEntendidas.slice(0, 25).map(l => `  · ${F.semBanco(F.mascarar(l))}`),
+    ...(r.itens.length ? [] : ['Primeiras linhas do PDF com valor:', ...linhas.filter(l => /\d,\d{2}/.test(l)).slice(0, 25).map(l => `  · ${F.semBanco(F.mascarar(l))}`)]),
   ].join('\n');
 
   const problemas = [];
@@ -135,7 +135,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
       ${rows.length ? '<button class="btn" data-importar>Importar</button>' : ''}
       <button class="btn outline" data-rel>Ver relatório</button>
       <div id="imp-rel" class="stack-sm" hidden>
-        <p class="small ink2" style="margin:0">Tire um print (ou copie) e mande para ajustar o leitor. Números longos (cartão, conta, CPF) já aparecem escondidos.</p>
+        <p class="small ink2" style="margin:0">Tire um print (ou copie) e mande para ajustar o leitor. Números longos (cartão, conta, CPF) e o nome do banco já aparecem escondidos.</p>
         <pre class="relatorio">${esc(relatorio())}</pre>
         <button class="btn outline small" data-copiar>Copiar texto</button>
       </div>

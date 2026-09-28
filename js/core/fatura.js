@@ -29,8 +29,11 @@ const PAGAMENTO = /(pagamento|pgto|pag\s+(de\s+)?fatura|pagto)/i;
 const ESTORNO = /(estorno|reembolso|credito\s+de|cashback|devolucao)/i;
 const IGNORAR = /(saldo\s+anterior|total|limite|subtotal|resumo|encargos\s+financeiros\s+previstos|minimo)/i;
 
-const BANCOS = [['nubank', /nu\s?pagamentos|nubank/i], ['itau', /itau|itaú/i], ['inter', /banco\s+inter|inter\s?&?\s?co/i], ['c6', /c6\s?bank/i],
+const BANCOS = [['nubank', /nu\s?pagamentos|nubank/i], ['itau', /ita[uú](\s+unibanco)?|unibanco/i], ['inter', /banco\s+inter|inter\s?&?\s?co/i], ['c6', /c6\s?bank/i],
   ['santander', /santander/i], ['bradesco', /bradesco/i], ['caixa', /caixa\s+econ/i], ['bb', /banco\s+do\s+brasil|ourocard/i], ['xp', /xp\s+investimentos|cartao\s+xp/i], ['btg', /btg/i], ['picpay', /picpay/i], ['mercadopago', /mercado\s*pago/i]];
+
+// The report never names the bank.
+export const semBanco = (s) => BANCOS.reduce((t, [, re]) => t.replace(new RegExp(re.source, 'gi'), '[banco]'), String(s || ''));
 
 export const centavos = (s) => Number(String(s).replace(/\./g, '').replace(',', ''));
 
@@ -84,6 +87,7 @@ export function lerFatura(linhas, { ref } = {}) {
   const itens = [];
   const pagamentos = [];
   const naoEntendidas = [];
+  const estilos = new Set();
   for (const linha of separarLinhas(linhas)) {
     const s = sem(linha);
     if (!vencimento) {
@@ -121,9 +125,12 @@ export function lerFatura(linhas, { ref } = {}) {
     if (PAGAMENTO.test(sd) && !ESTORNO.test(sd)) { pagamentos.push({ data, valor, desc }); continue; }
     if (IGNORAR.test(sd) && !/juros|iof|anuidade|multa/.test(sd)) { naoEntendidas.push(linha); continue; }
     itens.push({ data, desc: desc.slice(0, 60), valor: negativo || ESTORNO.test(sd) ? -valor : valor, parcela });
+    estilos.add(/^\d+$/.test(d[2]) ? (d[3] ? 'dd/mm/aaaa' : 'dd/mm') : 'dd mês');
   }
   const soma = itens.reduce((a, x) => a + x.valor, 0);
-  return { banco, vencimento, total, itens, pagamentos, naoEntendidas, soma, diferenca: total != null ? total - soma : null };
+  // `banco` stays inside the app (never in the report); the date style is
+  // enough to debug a layout
+  return { banco, estilos: [...estilos], vencimento, total, itens, pagamentos, naoEntendidas, soma, diferenca: total != null ? total - soma : null };
 }
 
 // ---------------------------------------------------------------- categories
