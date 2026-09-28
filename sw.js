@@ -3,7 +3,7 @@
 // Every app on msgabigf.github.io shares one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
-const VERSION = `${PREFIX}0.1.0`;
+const VERSION = `${PREFIX}0.1.1`;
 const FILES = [
   './',
   'index.html',
