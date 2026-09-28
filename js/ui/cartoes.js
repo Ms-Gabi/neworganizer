@@ -11,6 +11,7 @@ import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { catIcon, tone } from './views.js';
 import { moneyInput, chips } from './forms.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
+import { importarSheet } from './importar.js';
 
 const STATUS = {
   paga: ['good', 'paga'], atrasada: ['bad', 'atrasada'], fechada: ['warn', 'fechada, a pagar'], aberta: ['', 'aberta'], futura: ['', 'futura'],
@@ -42,7 +43,7 @@ export function cartoesScreen() {
       ${prox.length ? `<div class="small muted" style="margin-top:8px">Já vão cair (parcelas):</div>
         <div class="chips" style="margin-top:6px">${prox.map(f => `<button class="chip" data-act="go" data-to="${faturaLink(f)}">${esc(fmtMonthShort(monthOf(f.vence)))} <b class="num">${esc(fmtMoney(f.total, { short: true }))}</b></button>`).join('')}</div>` : ''}
       <div class="row between small ink2" style="margin-top:10px"><span>Total que ainda deve neste cartão</span><b class="${c.atrasado ? 'bad' : ''}">${money(c.deve)}</b></div>
-      <button class="btn outline small" data-act="importarpdf" data-id="${c.cartao.id}" style="width:100%;margin-top:10px">${icon('upload')} Importar fatura (PDF)</button>
+      <div class="btns" style="margin-top:10px"><button class="btn outline small" data-act="importarpdf" data-id="${c.cartao.id}">${icon('upload')} Importar fatura (PDF)</button><button class="btn ghost small" data-act="saldocartao" data-id="${c.cartao.id}">Sem PDF: digitar</button></div>
     </div>`;
   }).join('');
 
@@ -170,11 +171,6 @@ export function cartaoForm(ctx, editing = null) {
         <div class="field"><label for="cc-f">Dia que fecha</label><input class="input" id="cc-f" inputmode="numeric" required value="${editing?.fechamento || ''}" placeholder="25"></div>
         <div class="field"><label for="cc-v">Dia que vence</label><input class="input" id="cc-v" inputmode="numeric" required value="${editing?.vencimento || ''}" placeholder="5"></div>
       </div>
-      ${editing ? '' : `
-      <div class="field"><label for="cc-aberta">Quanto já tem na fatura aberta</label>${moneyInput('cc-aberta', null, { big: false })}
-        <span class="hint">O valor que o app do banco mostra hoje, com as parcelas que já estão nela.</span></div>
-      <div class="field"><label for="cc-ant">Fatura fechada ou atrasada, ainda sem pagar</label>${moneyInput('cc-ant', null, { big: false })}
-        <span class="hint">Deixe vazio se está tudo pago.</span></div>`}
       <span class="hint">Nunca coloque o número do cartão.</span>
       <div id="cc-err" class="err" hidden></div>
       <button class="btn" type="submit">Salvar</button>
@@ -197,18 +193,45 @@ export function cartaoForm(ctx, editing = null) {
     if (/\d{4,}/.test(nome)) { err.textContent = 'Parece um número de cartão. Use só um apelido.'; err.hidden = false; return; }
     if (!fechamento || !vencimento || fechamento === vencimento) { err.textContent = 'Informe o dia que fecha e o dia que vence (de 1 a 31, diferentes).'; err.hidden = false; return; }
     const card = await D.save({ ...(editing || { kind: 'pagto' }), nome, tipo: 'credito', fechamento, vencimento });
-    if (!editing) {
-      const aberta = C.faturaDe(hoje, fechamento, vencimento);
-      const recs = [];
-      const va = parseMoney($('#cc-aberta', sheet).value);
-      const vp = parseMoney($('#cc-ant', sheet).value);
-      if (va > 0) recs.push({ kind: 'faturaInicial', pagto: card.id, vence: aberta, valor: va });
-      // the bill before the open one: closed (still to pay) or already overdue
-      if (vp > 0) recs.push({ kind: 'faturaInicial', pagto: card.id, vence: dateIn(addMonths(monthOf(aberta), -1), vencimento), valor: vp });
-      if (recs.length) await D.saveMany(recs);
-    }
     closeSheet();
     toast('Cartão salvo');
+    // a new card: its last bill (PDF) brings purchases and installments at once
+    if (!editing) setTimeout(() => importarSheet(ctx, card.id, null, { novo: true }), 350);
+  });
+}
+
+// Without the PDF: type what the bank shows. Installments already known
+// (imported or added) are counted apart, so they are never counted twice.
+export function saldoForm(ctx, cartaoId) {
+  const cartao = D.get(cartaoId);
+  const hoje = today();
+  const fs = C.faturasDoCartao(D.ix(), cartao, hoje);
+  const aberta = fs.find(f => f.status === 'aberta');
+  const anterior = dateIn(addMonths(monthOf(aberta.vence), -1), cartao.vencimento);
+  const fant = fs.find(f => f.vence === anterior);
+  const jaAberta = aberta.compras;
+  const jaAnt = fant ? fant.compras : 0;
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">Digitar o que está no cartão</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="sf">
+      <p class="small ink2" style="margin:0">${esc(cartao.nome)}. Use quando não tiver o PDF da fatura. O valor entra sem categoria.</p>
+      <div class="field"><label for="sf-a">Fatura aberta (vence ${esc(fmtDate(aberta.vence))})</label>${moneyInput('sf-a', null, { big: false })}
+        <span class="hint">O total que o app do banco mostra hoje${jaAberta ? `, <b>menos ${esc(fmtMoney(jaAberta))}</b> que já estão no app (parcelas e compras lançadas)` : ''}.</span></div>
+      <div class="field"><label for="sf-p">Fatura fechada ou atrasada, ainda sem pagar (vence ${esc(fmtDate(anterior))})</label>${moneyInput('sf-p', null, { big: false })}
+        <span class="hint">Deixe vazio se está paga${jaAnt ? `. ${esc(fmtMoney(jaAnt))} dela já estão no app` : ''}.</span></div>
+      <button class="btn" type="submit">Salvar</button>
+    </form>`);
+  sheet.querySelector('[data-x]').onclick = () => closeSheet();
+  $('#sf', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const recs = [];
+    const va = parseMoney($('#sf-a', sheet).value);
+    const vp = parseMoney($('#sf-p', sheet).value);
+    if (va > 0) recs.push({ kind: 'faturaInicial', pagto: cartaoId, vence: aberta.vence, valor: va });
+    if (vp > 0) recs.push({ kind: 'faturaInicial', pagto: cartaoId, vence: anterior, valor: vp });
+    if (recs.length) await D.saveMany(recs);
+    closeSheet();
+    toast('Salvo');
   });
 }
 
@@ -301,12 +324,19 @@ export function setupStep(ctx, step) {
   const cont = (label = 'Continuar') => `<button class="btn" data-act="setup" data-v="${next}">${label}</button>`;
   if (step === 'cartoes') {
     const r = C.faturasResumo(ix, hoje);
+    const lidos = (id) => (ix.lanc || []).filter(l => l.pagto === id && l.origem === 'pdf').length + (ix.parc || []).filter(p => p.pagto === id && p.origem === 'pdf').length;
     return {
       nav: false,
       html: `<div class="stack" style="padding-top:36px">${dots}
         <h1 class="h1">Seus cartões</h1>
-        <p class="ink2">Cada cartão de crédito com o dia que fecha e o dia que vence, e o que já está nele hoje. Só um apelido, nunca o número.</p>
-        ${r.porCartao.map(c => `<div class="card tight row"><div class="icirc sm">${icon('card')}</div><div class="grow"><b>${esc(c.cartao.nome)}</b><div class="small ink2">fecha dia ${c.cartao.fechamento}, vence dia ${c.cartao.vencimento}</div></div><b>${money(c.deve)}</b></div>`).join('')}
+        <p class="ink2">Cadastre cada cartão de crédito (só um apelido, nunca o número) e importe o <b>PDF da última fatura</b>. Ele já traz as compras com categoria e todas as parcelas que ainda vão cair.</p>
+        ${r.porCartao.map(c => {
+          const n = lidos(c.cartao.id);
+          return `<div class="card tight">
+            <div class="row"><div class="icirc sm">${icon('card')}</div><div class="grow"><b>${esc(c.cartao.nome)}</b><div class="small ink2">fecha dia ${c.cartao.fechamento}, vence dia ${c.cartao.vencimento}${n ? ` · ${n} ${n === 1 ? 'item importado' : 'itens importados'}` : ''}</div></div><b>${money(c.deve)}</b></div>
+            <div class="btns" style="margin-top:10px"><button class="btn small ${n ? 'outline' : ''}" data-act="importarpdf" data-id="${c.cartao.id}">${icon('upload')} ${n ? 'Outra fatura' : 'Importar fatura (PDF)'}</button><button class="btn small ghost" data-act="saldocartao" data-id="${c.cartao.id}">Sem PDF: digitar</button></div>
+          </div>`;
+        }).join('')}
         <button class="btn outline" data-act="novocartao">${icon('plus')} Adicionar cartão</button>
         ${cont(r.porCartao.length ? 'Continuar' : 'Não uso cartão de crédito')}
       </div>`,
@@ -314,13 +344,14 @@ export function setupStep(ctx, step) {
   }
   if (step === 'parcelas') {
     const ativos = C.parcelamentosAtivos(ix, hoje);
+    const temCartao = C.cartoes(ix).length > 0;
     return {
       nav: false,
       html: `<div class="stack" style="padding-top:36px">${dots}
-        <h1 class="h1">Parcelas que já existem</h1>
-        <p class="ink2">Compras parceladas antes de hoje que ainda vão cair. Elas já comprometem os próximos meses.</p>
+        <h1 class="h1">Confira as parcelas</h1>
+        <p class="ink2">${ativos.length ? 'Estas são as parcelas que ainda vão cair. As das faturas importadas já estão aqui.' : temCartao ? 'Nenhuma parcela encontrada nas faturas.' : 'Compras parceladas que ainda vão cair.'} Adicione só o que falta: carnê, boleto parcelado ou cartão sem PDF.</p>
         ${parcelamentosCard(ativos, { titulo: 'Parcelamentos' })}
-        ${cont(ativos.length ? 'Continuar' : 'Não tenho parcelas')}
+        ${cont(ativos.length ? 'Está tudo aqui' : 'Não tenho parcelas')}
       </div>`,
     };
   }
