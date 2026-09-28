@@ -294,7 +294,7 @@ export function setupStep(ctx, step) {
   const ix = D.ix();
   const hoje = today();
   const passos = ['nome', 'cartoes', 'parcelas', 'fixos', 'planilha'];
-  const dots = `<div class="dots" style="justify-content:flex-start">${passos.map(p => `<i class="${p === step ? 'on' : ''}"></i>`).join('')}</div>`;
+  const dots = `<div class="step-n">Passo ${passos.indexOf(step) + 1} de ${passos.length}</div>`;
   const next = passos[passos.indexOf(step) + 1] || 'fim';
   const cont = (label = 'Continuar') => `<button class="btn" data-act="setup" data-v="${next}">${label}</button>`;
   if (step === 'cartoes') {
@@ -410,9 +410,9 @@ export async function conectar(root) {
 // On a new phone: bring everything back from the sheet.
 export function entrarSheet(ctx, onDone) {
   const sheet = openSheet(`
-    <div class="sheet-head"><h2 class="h3">Entrar</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <div class="sheet-head"><h2 class="h3">Já uso o app</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <div class="stack">
-      <p class="small ink2" style="margin:0">Traga tudo da sua planilha. O código secreto está em Ajustes → Planilha Google no celular antigo (ou no começo do script, na linha SEGREDO).</p>
+      <p class="small ink2" style="margin:0">Celular novo ou app reinstalado? Traga tudo da sua planilha. O código secreto está em Ajustes → Planilha Google no celular antigo (ou no começo do script, na linha SEGREDO).</p>
       <div class="field"><label for="en-url">URL do app da Web</label><input class="input" id="en-url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></div>
       <div class="field"><label for="en-seg">Código secreto</label><input class="input" id="en-seg" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div id="en-err" class="small bad" hidden></div>

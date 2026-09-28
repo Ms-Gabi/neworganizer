@@ -527,3 +527,5 @@ body.sheet-open .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 12px
 .table { font-size: 12.5px; }
 .item .btn.small { min-height: 34px; padding: 0 12px; font-size: 12.5px; }
 .c-ant { background: var(--bad); opacity: .75; }
+.step-n { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); }
+.welcome .claim { margin-bottom: 22px; }
