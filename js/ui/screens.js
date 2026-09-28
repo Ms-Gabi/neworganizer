@@ -48,10 +48,9 @@ export function welcome(ctx) {
           <span class="hrt" style="left:90%;top:58%">${icon('heart')}</span>
         </div>
         <p class="claim">Understand your money.<br>Plan for what matters.</p>
-        <div class="dots"><i class="on"></i><i></i><i></i></div>
         <div class="actions stack-sm">
           <button class="btn" data-act="setup" data-v="nome">Get started</button>
-          <button class="btn ghost" data-act="entrar">Log in</button>
+          <button class="btn ghost" data-act="entrar">I already use GF Finance</button>
         </div>
       </div>`,
     };
@@ -61,7 +60,7 @@ export function welcome(ctx) {
     return {
       nav: false,
       html: `<div class="stack" style="padding-top:36px">
-        <div class="dots" style="justify-content:flex-start"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+        <div class="step-n">Passo 1 de 5</div>
         <h1 class="h1">Primeiro, o básico</h1>
         <p class="ink2">Só números reais seus. Nos próximos 30 dias você registra tudo, sem orçamento e sem culpa; depois o app mostra para onde o dinheiro vai.</p>
         <div class="field"><label for="st-nome">Como você quer ser chamada?</label><input class="input" id="st-nome" maxlength="20" value="${esc(D.nome())}"></div>
