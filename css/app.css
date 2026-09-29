@@ -575,3 +575,8 @@ details.guia code { font-size: 12.5px; background: var(--surface-2); padding: 1p
 .ref-row .s { font-size: 12px; color: var(--muted); }
 .ref-row .amt { font-size: 14px; white-space: nowrap; }
 .c-good { background: var(--good); }
+
+/* Home: Total and Left to spend side by side */
+.summary .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; }
+.summary .duo .lbl { font-size: 13px; color: var(--ink-2); }
+.summary .duo .mid { margin: 2px 0; overflow-wrap: anywhere; }

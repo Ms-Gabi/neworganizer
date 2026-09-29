@@ -267,12 +267,27 @@ export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.leng
 export const mesDasDiarias = (f, mes) => (f.depois ? addMonths(mes, -1) : mes);
 export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mesDasDiarias(f, mes)).length * f.valorVez : (f.valorPrevisto || 0));
 
+// Same name, allowing the extra words bills add ("NETFLIX.COM" is Netflix).
+const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `));
+
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
   const fixos = fixosAtivos(ix, mes);
+  // a bill charged on the card (a subscription in the imported bill) is
+  // already paid by it: link it by name, never ask to pay it again
+  const soltos = lancsDoMes(ix, mes).filter(l => l.tipo === 'gasto' && !l.fixoId && l.valor > 0);
+  const usados = new Set();
+  const noCartao = (f) => {
+    const k = chave(f.nome);
+    const l = soltos.find(x => !usados.has(x.id) && mesmoNome(k, chave(x.obs)));
+    if (l) usados.add(l.id);
+    return l || null;
+  };
   const ids = new Set(fixos.map(f => f.id));
   const itens = fixos.map(f => {
     const pagos = lancs.filter(l => l.fixoId === f.id);
+    const cobranca = !pagos.length && !porDiaria(f) ? noCartao(f) : null;
+    if (cobranca) pagos.push(cobranca);
     const real = pagos.length ? sum(pagos) : null;
     const anual = !!f.anual;
     const venceEsteMes = anual ? Number(mes.slice(5, 7)) === (f.mesVenc || 1) : true;
@@ -297,7 +312,7 @@ export function fixosDoMes(ix, mes) {
       };
     }
     return {
-      fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null,
+      fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null, noCartao: !!cobranca,
       valor: real != null ? real : (f.valorPrevisto || 0),
       provisao: anual ? Math.round((f.valorPrevisto || 0) / 12) : 0,
       lancs: pagos,
@@ -527,15 +542,45 @@ export function sobraDoMes(ix, mes, hoje) {
   const salario = rendas.base || base;
   const gastos = resumoDoMes(ix, mes, hoje).total;
   const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
+  // installments due later this month are coming too
+  const { fim } = periodoDoMes(mes);
+  const parcAVir = hoje && monthOf(hoje) === mes && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela')) : 0;
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
   const { de, ate } = periodoDoMes(mes, hoje);
   const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
-  const usado = gastos + aVir + guardado;
+  const total = gastos + aVir + parcAVir;
+  const usado = total + guardado;
   return {
-    salario, recebido: rendas.base > 0, gastos, aVir, guardado, sobra: salario - usado,
+    salario, recebido: rendas.base > 0, gastos, aVir: aVir + parcAVir, total, guardado, sobra: salario - usado,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
   };
+}
+
+// Everything still to pay this month, in one list: fixed bills (and diárias)
+// and card bills. Card bills only move money: their purchases already count.
+export function aPagarDoMes(ix, mes, hoje) {
+  const out = [];
+  for (const i of fixosDoMes(ix, mes).itens) {
+    if (i.pago || (i.anual && !i.venceEsteMes)) continue;
+    const falta = Math.max(0, i.previsto - (i.real || 0));
+    if (!falta) continue;
+    const porVez = i.vezes != null && !i.depois;
+    out.push({
+      tipo: 'fixo', id: i.fixo.id, nome: i.fixo.nome, fixo: i.fixo, falta,
+      valor: porVez ? i.fixo.valorVez : falta,
+      vence: porVez ? (datasDaDiaria(i.fixo, mes)[i.pagas] || null) : dateIn(mes, i.fixo.diaVenc || 1),
+      porVez, pagas: i.pagas, vezes: i.vezes, ref: i.ref || null,
+    });
+  }
+  const { fim } = periodoDoMes(mes);
+  for (const c of cartoes(ix)) {
+    for (const f of faturasDoCartao(ix, c, hoje)) {
+      if (f.falta <= 0 || f.status === 'futura' || f.status === 'paga' || f.vence > fim) continue;
+      out.push({ tipo: 'fatura', id: c.id, nome: c.nome, vence: f.vence, valor: f.falta, falta: f.falta, status: f.status, cartao: c });
+    }
+  }
+  return out.sort((a, b) => ((a.vence || '9') < (b.vence || '9') ? -1 : 1));
 }
 
 // ---------------------------------------------------------------- the budget (after the diagnosis)
