@@ -37,11 +37,16 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return resposta({ ok: false, erro: 'pedido inválido' }); }
   if (req && req.acao === 'capturar') {
     // the capture code can only create a Pendente: it never reads anything
-    if (SEGREDO_CAPTURA.length < 16 || (req.segredo !== SEGREDO_CAPTURA && req.segredo !== SEGREDO)) return resposta({ ok: false, erro: 'código de captura errado' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (SEGREDO_CAPTURA.length < 16 || (req.segredo !== SEGREDO_CAPTURA && req.segredo !== SEGREDO)) {
+      anotarCaptura(ss, req, 'código de captura errado');
+      return resposta({ ok: false, erro: 'código de captura errado' });
+    }
     const trava = LockService.getScriptLock();
     trava.waitLock(25000);
     try {
-      const rec = capturar(SpreadsheetApp.getActiveSpreadsheet(), req);
+      const rec = capturar(ss, req);
+      anotarCaptura(ss, req, rec ? (rec.valor ? 'ok' : 'ok, sem valor') : 'valor inválido');
       return rec ? resposta({ ok: true, valor: rec.valor / 100, texto: rec.texto }) : resposta({ ok: false, erro: 'valor inválido' });
     } finally {
       trava.releaseLock();
@@ -208,9 +213,25 @@ function pendente(valor, texto, data, origem) {
   };
 }
 
+// The last 50 capture attempts, to see what the iPhone really sent (never the code).
+function anotarCaptura(ss, req, resultado) {
+  try {
+    const sh = aba(ss, '_capturas', ['quando', 'resultado', 'valor recebido', 'texto recebido', 'origem']);
+    const quando = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm:ss');
+    sh.appendRow([quando, resultado, String(req && req.valor != null ? req.valor : '(vazio)').slice(0, 40), limparTexto(req && req.texto) || '(vazio)', String((req && req.origem) || '').slice(0, 20)]);
+    const n = sh.getLastRow() - 1;
+    if (n > 50) sh.deleteRows(2, n - 50);
+  } catch (err) { /* the log never blocks a capture */ }
+}
+
 function capturar(ss, req) {
-  const valor = paraCentavos(req.valor);
-  if (!valor || valor <= 0 || valor > 10000000) return null;
+  let valor = paraCentavos(req.valor);
+  if (valor > 10000000) return null;
+  // no amount but a store: still a Pendente, the amount is typed in the app
+  if (!valor || valor <= 0) {
+    if (!limparTexto(req.texto)) return null;
+    valor = 0;
+  }
   const origem = ['applepay', 'atalho', 'email'].indexOf(req.origem) >= 0 ? req.origem : 'atalho';
   const rec = pendente(valor, req.texto, req.data, origem);
   gravarRegistros(ss, [rec]);
