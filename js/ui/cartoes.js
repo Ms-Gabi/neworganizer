@@ -545,9 +545,10 @@ export function capturaCard() {
         <li>App <b>Atalhos</b> → <b>Automação</b> → <b>+</b> → <b>Transação</b>.</li>
         <li>Escolha seus cartões, marque <b>Executar Imediatamente</b> e toque em <b>Seguinte</b> → <b>Nova Automação em Branco</b>.</li>
         <li>Adicione a ação <b>Obter Conteúdo do URL</b>. Em URL, cole o <b>link da planilha</b>.</li>
-        <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Solicitação <b>JSON</b>, e adicione 4 campos de texto:</li>
+        <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Solicitação <b>JSON</b>.</li>
+        <li>Adicione 5 campos com <b>Adicionar novo campo</b> → escolha <b>Texto</b> em todos (inclusive o valor):</li>
       </ol>
-      ${campo('acao', 'capturar')}${campo('segredo', 'o código de captura')}${campo('valor', 'Entrada do Atalho → <b>Valor</b>')}${campo('texto', 'Entrada do Atalho → <b>Comerciante</b>')}${campo('origem', 'applepay')}
+      ${campo('acao', 'capturar')}${campo('segredo', 'o código de captura')}${campo('valor', 'toque no valor → <b>Entrada do Atalho</b>, toque de novo → <b>Valor</b>')}${campo('texto', 'toque no valor → <b>Entrada do Atalho</b>, toque de novo → <b>Comerciante</b>')}${campo('origem', 'applepay')}
       <p class="hint">Nunca use o campo com o nome ou número do cartão. Só funciona para pagamentos por aproximação com o iPhone ou o Watch.</p>
     </details>
 
@@ -555,7 +556,7 @@ export function capturaCard() {
       <ol class="small ink2">
         <li>App <b>Atalhos</b> → <b>+</b> → nomeie <b>Anotar gasto</b>.</li>
         <li>Ação <b>Pedir Entrada</b> (Número): "Quanto?". Outra <b>Pedir Entrada</b> (Texto): "O quê?".</li>
-        <li>Ação <b>Obter Conteúdo do URL</b> com o link da planilha, Método <b>POST</b>, <b>JSON</b>:</li>
+        <li>Ação <b>Obter Conteúdo do URL</b> com o link da planilha, Método <b>POST</b>, <b>JSON</b>, 5 campos do tipo <b>Texto</b>:</li>
       </ol>
       ${campo('acao', 'capturar')}${campo('segredo', 'o código de captura')}${campo('valor', 'a resposta de "Quanto?"')}${campo('texto', 'a resposta de "O quê?"')}${campo('origem', 'atalho')}
       <ol class="small ink2" start="4">
