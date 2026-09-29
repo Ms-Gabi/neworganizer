@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.8.8';
+const VERSION = '0.8.9';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -140,7 +140,8 @@ const ACTIONS = {
   periodo: (d) => { state.periodo = d.v; render(); },
   mes: (d) => { state.mes = d.mes; render(); },
   filtro: (d) => { state.filtro = d.v; render(); },
-  catfiltro: (d) => { state.catFiltro = d.id || null; render(); },
+  catfiltro: (d) => { state.catFiltro = d.id || null; if (d.id) state.filtro = 'gastos'; render(); },
+  txvista: (d) => { state.txVista = d.v; state.catFiltro = null; render(); },
   vercat: (d) => { state.catFiltro = d.id || null; state.filtro = 'gastos'; ctx.go('#/lancamentos'); },
   diagaba: (d) => { state.diagAba = d.v; render(); },
   metasaba: (d) => { state.metasAba = d.v; render(); },

@@ -580,3 +580,9 @@ details.guia code { font-size: 12.5px; background: var(--surface-2); padding: 1p
 .summary .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; }
 .summary .duo .lbl { font-size: 13px; color: var(--ink-2); }
 .summary .duo .mid { margin: 2px 0; overflow-wrap: anywhere; }
+
+/* Lançamentos by category */
+.catrow.cr { grid-template-columns: 30px 1fr auto 16px; }
+.catrow.cr .name { flex-direction: column; align-items: stretch; gap: 0; min-width: 0; }
+.catrow.cr .chev { width: 16px; height: 16px; color: var(--ink-3, var(--ink-2)); }
+.catrow.cr.card { padding: 12px 14px; }

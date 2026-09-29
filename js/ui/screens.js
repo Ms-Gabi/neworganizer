@@ -258,6 +258,47 @@ export function inicio(ctx) {
 
 // ================================================================ Lançamentos
 
+// Lançamentos "Por categoria": every group with its subcategories and what
+// went to each this month. Tapping one lists its purchases, to move them.
+const SEM_CAT = '__sem';
+function porCategoria(ix, cm, mes) {
+  const { de, fim } = C.periodoDoMes(mes);
+  const itens = C.gastosEntre(ix, de, fim).filter(i => !i.reembolso && i.valor > 0);
+  if (!itens.length) return emptyArt('Nenhum gasto neste mês.');
+  const tot = new Map();
+  const qtd = new Map();
+  let sem = 0; let semN = 0;
+  for (const i of itens) {
+    if (!i.catId || !cm.get(i.catId)) { sem += i.valor; semN++; continue; }
+    tot.set(i.catId, (tot.get(i.catId) || 0) + i.valor);
+    qtd.set(i.catId, (qtd.get(i.catId) || 0) + 1);
+  }
+  const grupos = new Map();
+  for (const [id] of tot) {
+    const r = C.raiz(cm, id);
+    if (!grupos.has(r)) grupos.set(r, []);
+    if (r !== id) grupos.get(r).push(id);
+  }
+  const n = (k) => `${k} ${k === 1 ? 'compra' : 'compras'}`;
+  const totalG = (r) => (tot.get(r) || 0) + grupos.get(r).reduce((a, id) => a + tot.get(id), 0);
+  const linhaSub = (id, rotulo, aviso = '') => { const k = id.replace(/^=/, ''); return `<button class="catrow cr sub" data-act="catfiltro" data-id="${id}"><span></span><div class="name"><span>${esc(rotulo)}</span><span class="small ${aviso ? 'bad' : 'muted'}">${n(qtd.get(k))}${aviso ? ` · ${aviso}` : ''}</span></div><span class="amt">${money(tot.get(k))}</span>${icon('right', 'chev')}</button>`; };
+  const cards = [...grupos.keys()].sort((a, b) => totalG(b) - totalG(a)).map(r => {
+    const c = cm.get(r);
+    const subs = grupos.get(r).sort((a, b) => tot.get(b) - tot.get(a));
+    const temFilhos = [...cm.values()].some(x => x.pai === r && !x.arquivada);
+    return `<div class="card tight">
+      <button class="catrow cr" data-act="catfiltro" data-id="${r}"><div class="icirc sm ${tone(r)}">${catIcon(c)}</div><div class="name"><b>${esc(c.nome)}</b>${c.arquivada ? ' <span class="tag warn">arquivada</span>' : ''}</div><span class="amt"><b>${money(totalG(r))}</b></span>${icon('right', 'chev')}</button>
+      ${tot.has(r) && subs.length + (temFilhos ? 1 : 0) > 0 ? linhaSub(temFilhos ? `=${r}` : r, temFilhos ? `Direto em ${c.nome}` : c.nome, temFilhos ? 'escolha uma subcategoria' : '') : ''}
+      ${subs.map(id => linhaSub(id, `${cm.get(id).nome}${cm.get(id).arquivada ? ' (arquivada)' : ''}`)).join('')}
+    </div>`;
+  }).join('');
+  return `<div class="stack" style="margin-top:12px">
+    ${semN ? `<button class="card tight catrow cr" data-act="catfiltro" data-id="${SEM_CAT}" style="width:100%"><div class="icirc sm">${icon('dots')}</div><div class="name"><b>Sem categoria</b><span class="small bad">${n(semN)} para organizar</span></div><span class="amt">${money(sem)}</span>${icon('right', 'chev')}</button>` : ''}
+    ${cards}
+    <p class="hint center">Para criar, renomear ou juntar categorias: Mais → Categorias.</p>
+  </div>`;
+}
+
 export function lancamentos(ctx) {
   const ix = D.ix();
   const hoje = today();
@@ -277,7 +318,15 @@ export function lancamentos(ctx) {
   if (f === 'todos' || f === 'guardado') {
     items.push(...C.lancsDoMes(ix, mes).filter(l => l.tipo === 'invest' || l.tipo === 'aporte').map(l => ({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, obs: l.obs, metaId: l.metaId, tipo: l.tipo, voluntario: l.voluntario, sinal: 0 })));
   }
-  if (catF) items = items.filter(i => i.catId === catF || cm.get(i.catId)?.pai === catF);
+  const semCat = (i) => !i.catId || !cm.get(i.catId);
+  // "=id": only what is right on that category, not its subcategories
+  const exato = catF && catF.startsWith('=') ? catF.slice(1) : null;
+  const catNome = catF === SEM_CAT ? 'Sem categoria' : exato ? `Direto em ${cm.get(exato)?.nome || ''}` : cm.get(catF)?.nome || '';
+  if (catF === SEM_CAT) items = items.filter(semCat);
+  else if (exato) items = items.filter(i => i.catId === exato);
+  else if (catF) items = items.filter(i => i.catId === catF || cm.get(i.catId)?.pai === catF);
+  const vista = ctx.state.txVista || 'dia';
+  const porCat = vista === 'cat' && !catF;
   items.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   const byDay = new Map();
   for (const i of items) { if (!byDay.has(i.data)) byDay.set(i.data, []); byDay.get(i.data).push(i); }
@@ -314,13 +363,15 @@ export function lancamentos(ctx) {
   const html = `
     <div class="row between" style="margin:6px 0 12px"><h1 class="h1">Lançamentos</h1><button class="icon-btn" data-act="add" aria-label="Novo lançamento">${icon('plus')}</button></div>
     <div class="stack">
-      <div class="search">${icon('search')}<input id="tx-q" type="search" placeholder="Buscar lugar, categoria ou forma de pagamento" aria-label="Buscar" value="${esc(ctx.state.busca || '')}"></div>
-      <div class="seg soft">${[['todos', 'Todos'], ['entradas', 'Entradas'], ['gastos', 'Gastos'], ['guardado', 'Guardado']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="filtro" data-v="${k}">${l}</button>`).join('')}</div>
-      ${catF ? `<button class="chip soft" data-act="catfiltro" data-id="">${catIcon(cm.get(catF))}${esc(cm.get(catF)?.nome || '')} ${icon('x')}</button>` : ''}
+      <div class="seg">${[['dia', 'Por dia'], ['cat', 'Por categoria']].map(([k, l]) => `<button class="${vista === k ? 'on' : ''}" data-act="txvista" data-v="${k}">${l}</button>`).join('')}</div>
+      ${porCat ? '' : `<div class="search">${icon('search')}<input id="tx-q" type="search" placeholder="Buscar lugar, categoria ou forma de pagamento" aria-label="Buscar" value="${esc(ctx.state.busca || '')}"></div>
+      <div class="seg soft">${[['todos', 'Todos'], ['entradas', 'Entradas'], ['gastos', 'Gastos'], ['guardado', 'Guardado']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="filtro" data-v="${k}">${l}</button>`).join('')}</div>`}
+      ${catF ? `<button class="chip soft" data-act="catfiltro" data-id="">${catF === SEM_CAT ? icon('dots') : catIcon(cm.get(exato || catF))}${esc(catNome)} ${icon('x')}</button>
+        <div class="hint">Toque numa compra para mudar a categoria.</div>` : ''}
       ${pend.length ? notice(`<b>${pend.length} ${pend.length === 1 ? 'pendente' : 'pendentes'}</b> para classificar`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }) : ''}
     </div>
     ${monthPicker(mes)}
-    <div id="tx-list">
+    ${porCat ? porCategoria(ix, cm, mes) : `<div id="tx-list">
       ${items.length ? [...byDay.entries()].map(([d, list]) => {
         const saldo = list.reduce((a, i) => a + i.sinal * i.valor, 0);
         return `<section class="tx-day">
@@ -329,11 +380,12 @@ export function lancamentos(ctx) {
         </section>`;
       }).join('') : emptyArt('Nada por aqui neste mês.')}
       <div class="empty" id="tx-none" hidden>Nada encontrado.</div>
-    </div>`;
+    </div>`}`;
   return {
     html,
     mount(root) {
       const q = $('#tx-q', root);
+      if (!q) return;
       const apply = () => {
         const t = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
         ctx.state.busca = q.value;
