@@ -441,7 +441,10 @@ const mediana = (vals) => {
 // day, in 2 or more of the last 3 months.
 export function assinaturas(ix, mes) {
   const registradas = fixosAtivos(ix, mes).filter(f => f.assinatura).map(f => {
-    const mensal = f.anual ? Math.round((f.valorPrevisto || 0) / 12) : (f.valorPrevisto || 0);
+    // no expected amount typed: the last payment says what it costs
+    const ultimo = list(ix, 'lanc').filter(l => l.fixoId === f.id && !l.pendente && l.valor > 0 && monthOf(l.data) <= mes).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+    const valor = f.valorPrevisto || ultimo?.valor || 0;
+    const mensal = f.anual ? Math.round(valor / 12) : valor;
     return { fixo: f, mensal, anual: mensal * 12 };
   });
   const conhecidas = new Set(list(ix, 'fixo').map(f => chave(f.nome)).filter(Boolean));
@@ -469,7 +472,9 @@ export function assinaturas(ix, mes) {
   // charges in "recurring" categories (card insurance, annual fee): one bill is
   // enough to know they come every month
   const cm = catMap(ix);
-  const recorrente = (catId) => !!cm.get(catId)?.recorrente;
+  // the Assinaturas category counts too: putting a charge there says it is one
+  const ehAssinatura = (c) => !!c && (c.recorrente || /assinatura/i.test(c.nome));
+  const recorrente = (catId) => { const c = cm.get(catId); return ehAssinatura(c) || ehAssinatura(cm.get(c?.pai)); };
   const ja = new Set(detectadas.map(d => d.chave));
   const cobr = new Map();
   const janela = (m) => m <= mes && m >= addMonths(mes, -1);

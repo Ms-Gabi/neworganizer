@@ -482,6 +482,18 @@ test('reimbursements lower the cost of what they refer to and are never income',
   assert.equal(C.gotinhas(ix, '2026-09-01', '2026-09-30', { minVezes: 1 }).grupos.every(g => g.total > 0), true);
 });
 
+test('assinaturas: charges put in the Assinaturas category count right away', () => {
+  const ass = rec('cat', { nome: 'Assinaturas', grupo: 'fixo' });
+  const spot = rec('fixo', { nome: 'Spotify', catId: ass.id, assinatura: true, valorPrevisto: 0 });
+  const recs = [ass, spot,
+    lanc({ tipo: 'gasto', valor: 5590, data: '2026-09-12', catId: ass.id, obs: 'NETFLIX.COM' }),
+    lanc({ tipo: 'fixa', valor: 2190, data: '2026-09-03', catId: ass.id, fixoId: spot.id, obs: 'Spotify' })];
+  const a = C.assinaturas(C.index(recs), '2026-09');
+  assert.equal(a.registradas[0].mensal, 2190, 'no expected amount: uses the last payment');
+  assert.deepEqual(a.detectadas.map(d => [d.nome, d.valor]), [['NETFLIX.COM', 5590]]);
+  assert.equal(a.totalMensal, 7780);
+});
+
 test('diárias: every Wednesday, 4 or 5 a month, paid one by one', () => {
   const casa = rec('cat', { nome: 'Ajuda em casa', grupo: 'fixo' });
   const fax = rec('fixo', { nome: 'Faxineira', catId: casa.id, diasSemana: [3], valorVez: 20000 });
