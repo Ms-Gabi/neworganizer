@@ -329,13 +329,16 @@ export function fixosDoMes(ix, mes) {
 // Every real spending between two dates (inclusive), as one flat list:
 // entries typed gasto or fixa, plus installments. Each item says whether it
 // is fixed, an installment or variable.
+// A category charged every month (pet health plan, card insurance), itself or its group.
+export const catRecorrente = (cm, catId) => { const c = cm.get(catId); return !!c && (!!c.recorrente || !!cm.get(c.pai)?.recorrente); };
+
 export function gastosEntre(ix, de, ate) {
   const cm = catMap(ix);
   const out = [];
   for (const l of list(ix, 'lanc')) {
     if (l.pendente || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
     if (l.data < de || l.data > ate) continue;
-    const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo';
+    const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo' || catRecorrente(cm, l.catId);
     out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
@@ -517,14 +520,18 @@ export function coberturaBase(ix, mes, hoje) {
   const base = baseDe(ix, mes);
   const fixos = fixosDoMes(ix, mes);
   const parcelas = parcelasAPagar(ix, mes);
-  const recorrente = fixos.total + parcelas.total;
+  // charges in "every month" categories (on the card, no bill to mark) are recurring too
+  const cm = catMap(ix);
+  const ligados = new Set(fixos.itens.flatMap(i => i.lancs.map(l => l.id)));
+  const mensais = sum(lancsDoMes(ix, mes).filter(l => !l.pendente && l.tipo === 'gasto' && !l.fixoId && !ligados.has(l.id) && catRecorrente(cm, l.catId)));
+  const recorrente = fixos.total + parcelas.total + mensais;
   const rendas = rendasDoMes(ix, mes);
   const gastos = resumoDoMes(ix, mes, hoje).total;
   // what the salary could pay this month: what came in, or what is expected
   const salario = Math.max(rendas.base, base);
   const usoFreela = Math.min(rendas.freela, Math.max(0, gastos - salario));
   return {
-    base, fixos: fixos.total, parcelas: parcelas.total, recorrente,
+    base, fixos: fixos.total, parcelas: parcelas.total, mensais, recorrente,
     pct: base > 0 ? Math.round((recorrente * TOTAL_BPS) / base) : null,
     sobra: base - recorrente,
     ok: base > 0 && recorrente <= base,

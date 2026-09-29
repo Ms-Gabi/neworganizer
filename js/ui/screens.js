@@ -289,7 +289,7 @@ function porCategoria(ix, cm, mes) {
     return `<div class="card tight">
       <button class="catrow cr" data-act="catfiltro" data-id="${r}"><div class="icirc sm ${tone(r)}">${catIcon(c)}</div><div class="name"><b>${esc(c.nome)}</b>${c.arquivada ? ' <span class="tag warn">arquivada</span>' : ''}</div><span class="amt"><b>${money(totalG(r))}</b></span>${icon('right', 'chev')}</button>
       ${tot.has(r) && subs.length + (temFilhos ? 1 : 0) > 0 ? linhaSub(temFilhos ? `=${r}` : r, temFilhos ? `Direto em ${c.nome}` : c.nome, temFilhos ? 'escolha uma subcategoria' : '') : ''}
-      ${subs.map(id => linhaSub(id, `${cm.get(id).nome}${cm.get(id).arquivada ? ' (arquivada)' : ''}`)).join('')}
+      ${subs.map(id => linhaSub(id, `${cm.get(id).nome}${cm.get(id).recorrente ? ' · todo mês' : ''}${cm.get(id).arquivada ? ' (arquivada)' : ''}`)).join('')}
     </div>`;
   }).join('');
   return `<div class="stack" style="margin-top:12px">
