@@ -9,8 +9,8 @@ import { today, thisMonth, monthOf, addMonths, addDays, fmtDate, fmtMonth, fmtMo
 import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { barChart } from './chart.js';
-import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA } from './views.js';
-import { metaArt, moneyInput } from './forms.js';
+import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA, capaArte } from './views.js';
+import { metaArt, moneyInput, TIPO_RENDA } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
 import { setupStep, planilhaPassos, segredoInfo, capturaCard } from './cartoes.js';
 import { sugerirCategoria, chaveDe } from '../core/fatura.js';
@@ -30,11 +30,6 @@ function diagPeriodo(hoje = today()) {
 // ================================================================ Welcome (English) + setup (pt-BR)
 
 // sketch drawings around a dashed path: [file, left %, top %, width %, rotation]
-const SKETCH = [
-  ['aviao', 4, 2, 38, -8], ['mapa', 64, 4, 30, 6], ['casa', 2, 30, 30, -3], ['cartao', 58, 34, 34, -10],
-  ['lampada', 6, 64, 20, 4], ['grafico', 70, 68, 24, 0], ['hamburguer', 38, 70, 24, 3],
-];
-
 export function welcome(ctx) {
   const step = ctx.state.setup || 'intro';
   if (step === 'intro') {
@@ -43,13 +38,7 @@ export function welcome(ctx) {
       html: `<div class="welcome">
         <h1>GF Finance<br>Tracker</h1>
         <div class="tagline">keeping up with my girls' math ${icon('heart')}</div>
-        <div class="art" aria-hidden="true">
-          <div class="path"></div>
-          ${SKETCH.map(([n, x, y, w, r]) => `<img class="art-img" src="assets/art/sketch/${n}.png" alt="" style="left:${x}%;top:${y}%;width:${w}%;transform:rotate(${r}deg)">`).join('')}
-          <span class="hrt" style="left:46%;top:14%">${icon('heart')}</span>
-          <span class="hrt" style="left:46%;top:50%">${icon('heart')}</span>
-          <span class="hrt" style="left:90%;top:58%">${icon('heart')}</span>
-        </div>
+        ${capaArte()}
         <p class="claim">Understand your money.<br>Plan for what matters.</p>
         <div class="actions stack-sm">
           <button class="btn" data-act="setup" data-v="nome">Get started</button>
@@ -151,6 +140,7 @@ export function inicio(ctx) {
         <div class="row between small ink2" style="margin-top:8px"><span>${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} bills to come` : ''}</span><span>of ${money(sm.salario)}</span></div>
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
+        ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
         ${sm.recebido ? '' : '<button class="link" data-act="recebi">Salary arrived? Tap to record it</button>'}
       </div>`;
   const d = diagPeriodo(hoje);
@@ -254,7 +244,7 @@ export function lancamentos(ctx) {
   const { de, fim } = C.periodoDoMes(mes);
   let items = [];
   if (f === 'todos' || f === 'gastos') {
-    items.push(...C.gastosEntre(ix, de, fim).map(i => ({ ...i, sinal: -1 })));
+    items.push(...C.gastosEntre(ix, de, fim).filter(i => !i.reembolso).map(i => ({ ...i, sinal: -1 })));
   }
   if (f === 'todos' || f === 'entradas') {
     items.push(...(ix.renda || []).filter(r => monthOf(r.data) === mes).map(r => ({ id: r.id, _k: 'renda', valor: r.valor, data: r.data, obs: r.obs, tipo: r.tipo, sinal: 1 })));
@@ -275,8 +265,8 @@ export function lancamentos(ctx) {
     const meta = i.metaId ? D.get(i.metaId) : null;
     let titulo, sub, ic, key;
     if (i._k === 'renda') {
-      titulo = i.obs || (i.tipo === 'freela' ? 'Freela' : 'Salário');
-      sub = i.tipo === 'freela' ? 'Freela / extra' : 'Salário';
+      titulo = i.obs || TIPO_RENDA[i.tipo] || 'Salário';
+      sub = TIPO_RENDA[i.tipo] || 'Salário';
       ic = icon('coins'); key = 'renda';
     } else if (i.sinal === 0) {
       titulo = meta?.nome || 'Investimento';
@@ -722,7 +712,7 @@ export function rendaScreen(ctx) {
         ${bar(r.base, base, { cls: r.base >= base ? 'good' : '' })}
         <div class="row between small ink2" style="margin:6px 0 8px"><span>Salário ${money(r.base)} de ${money(base)}</span>${r.freela ? `<span class="good">+ ${money(r.freela)} freela</span>` : ''}</div>
         ${r.items.length ? `<div class="list">${r.items.sort((a, b) => (a.data < b.data ? 1 : -1)).map(x => `
-          <button class="item" data-act="editrenda" data-id="${x.id}"><div class="grow"><div class="t">${esc(x.obs || (x.tipo === 'freela' ? 'Freela / extra' : 'Salário'))}</div><div class="s">${esc(fmtDate(x.data))}${x.tipo === 'freela' ? (x.separado ? ` · separado, curtir ${esc(fmtMoney(x.curtir || 0))}` : ' · falta separar') : ''}</div></div><div class="amt">${money(x.valor)}</div></button>`).join('')}</div>` : '<div class="small muted">Nada recebido neste mês ainda.</div>'}
+          <button class="item" data-act="editrenda" data-id="${x.id}"><div class="grow"><div class="t">${esc(x.obs || TIPO_RENDA[x.tipo] || 'Salário')}${x.tipo === 'reembolso' ? ' <span class="tag">reembolso</span>' : ''}</div><div class="s">${esc(fmtDate(x.data))}${x.tipo === 'freela' ? (x.separado ? ` · separado, curtir ${esc(fmtMoney(x.curtir || 0))}` : ' · falta separar') : ''}</div></div><div class="amt">${money(x.valor)}</div></button>`).join('')}</div>` : '<div class="small muted">Nada recebido neste mês ainda.</div>'}
         ${r.pendentes.map(f => notice(`Freela de ${money(f.valor)}: <b>separar agora?</b>`, { ic: 'sprout', kind: 'good', act: 'freela', data: `data-id="${f.id}"` })).join('')}
       </div>
       <button class="btn" data-act="recebi">${icon('plus')} Recebi</button>
@@ -808,7 +798,7 @@ export function lixeiraScreen() {
   const cm = C.catMap(D.ix());
   const label = (r) => {
     if (r.kind === 'meta') return `Meta: ${r.nome}`;
-    if (r.kind === 'renda') return r.tipo === 'freela' ? 'Freela' : 'Salário';
+    if (r.kind === 'renda') return TIPO_RENDA[r.tipo] || 'Salário';
     if (r.kind === 'fixo') return `Conta fixa: ${r.nome}`;
     if (r.pendente) return `Pendente: ${r.texto || ''}`;
     return r.obs || cm.get(r.catId)?.nome || 'Lançamento';

@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -117,7 +117,7 @@ function csv() {
   const all = [];
   for (const l of (ix.lanc || []).filter(l => !l.pendente)) all.push([l.data, TIPO[l.tipo] || l.tipo, l.obs || '', cm.get(l.catId)?.nome || D.get(l.metaId)?.nome || '', fmtMoneyPlain(l.valor), pg(l.pagto), '']);
   for (const p of ix.parc || []) for (const x of C.parcelasDe(p)) all.push([x.dia, 'Parcela', p.obs || '', cm.get(p.catId)?.nome || '', fmtMoneyPlain(x.valor), pg(p.pagto), `${x.i}/${x.n}`]);
-  for (const r of ix.renda || []) all.push([r.data, r.tipo === 'freela' ? 'Freela' : 'Salário', r.obs || '', '', fmtMoneyPlain(r.valor), '', '']);
+  for (const r of ix.renda || []) all.push([r.data, F.TIPO_RENDA[r.tipo] || 'Salário', r.obs || '', '', fmtMoneyPlain(r.valor), '', '']);
   all.sort((a, b) => (a[0] < b[0] ? -1 : 1));
   for (const r of all) rows.push([fmtDate(r[0]), ...r.slice(1)]);
   return '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n');

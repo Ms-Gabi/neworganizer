@@ -159,6 +159,7 @@ export function validRec(r) {
   for (const k of ['mes', 'prazo', 'desde', 'ate', 'quitadoMes']) if (r[k] != null && !(typeof r[k] === 'string' && MONTH.test(r[k]))) return false;
   for (const k of TEXTS) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 200)) return false;
   for (const k of BOOLS) if (r[k] != null && typeof r[k] !== 'boolean') return false;
+  if (r.refs != null && (!Array.isArray(r.refs) || r.refs.length > 50 || !r.refs.every(x => typeof x === 'string' && ID.test(x)))) return false;
   if (r.itens != null) {
     if (!Array.isArray(r.itens) || r.itens.length > 300) return false;
     for (const i of r.itens) if (!i || typeof i.d !== 'string' || i.d.length > 80 || !Number.isSafeInteger(i.v) || typeof i.t !== 'string' || i.t.length > 30) return false;

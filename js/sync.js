@@ -116,7 +116,7 @@ export function tabelas(ix, hoje) {
   lanc.sort((a, b) => (a[0] < b[0] ? 1 : -1));
 
   const entradas = (ix.renda || []).slice().sort((a, b) => (a.data < b.data ? 1 : -1))
-    .map(r => [r.data, r.tipo === 'freela' ? 'Freela / extra' : 'Salário', r.obs || '', r.valor, r.tipo === 'freela' ? (r.separado ? 'Sim' : 'Não') : '', r.tipo === 'freela' ? (r.curtir || 0) : null]);
+    .map(r => [r.data, { freela: 'Freela / extra', reembolso: 'Reembolso' }[r.tipo] || 'Salário', r.obs || '', r.valor, r.tipo === 'freela' ? (r.separado ? 'Sim' : 'Não') : '', r.tipo === 'freela' ? (r.curtir || 0) : null]);
 
   const parcs = C.parcelamentosAtivos(ix, hoje).map(a => [a.parc.obs || cm.get(a.parc.catId)?.nome || 'Parcelado', nome(a.parc.pagto) || 'Sem cartão', a.valorMes, `${a.atual} de ${a.n}`, a.restantes, a.falta, a.termina]);
 
