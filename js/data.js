@@ -144,7 +144,7 @@ export async function garantirGrupos() {
 const KINDS = new Set(['cat', 'lanc', 'parc', 'renda', 'base', 'plano', 'fixo', 'meta', 'pagto', 'pagfat', 'faturaInicial']);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const REFS = ['catId', 'fixoId', 'metaId', 'pagto', 'pai'];
-const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas'];
+const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas', 'valorVez'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo'];
@@ -159,6 +159,7 @@ export function validRec(r) {
   for (const k of ['mes', 'prazo', 'desde', 'ate', 'quitadoMes']) if (r[k] != null && !(typeof r[k] === 'string' && MONTH.test(r[k]))) return false;
   for (const k of TEXTS) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 200)) return false;
   for (const k of BOOLS) if (r[k] != null && typeof r[k] !== 'boolean') return false;
+  if (r.diasSemana != null && (!Array.isArray(r.diasSemana) || r.diasSemana.length > 7 || !r.diasSemana.every(d => Number.isInteger(d) && d >= 0 && d <= 6))) return false;
   if (r.refs != null && (!Array.isArray(r.refs) || r.refs.length > 50 || !r.refs.every(x => typeof x === 'string' && ID.test(x)))) return false;
   if (r.itens != null) {
     if (!Array.isArray(r.itens) || r.itens.length > 300) return false;

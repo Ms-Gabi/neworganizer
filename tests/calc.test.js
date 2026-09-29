@@ -481,3 +481,24 @@ test('reimbursements lower the cost of what they refer to and are never income',
   assert.equal(C.rendasDoMes(ix, '2026-10').base, 0, 'not salary either');
   assert.equal(C.gotinhas(ix, '2026-09-01', '2026-09-30', { minVezes: 1 }).grupos.every(g => g.total > 0), true);
 });
+
+test('diárias: every Wednesday, 4 or 5 a month, paid one by one', () => {
+  const casa = rec('cat', { nome: 'Ajuda em casa', grupo: 'fixo' });
+  const fax = rec('fixo', { nome: 'Faxineira', catId: casa.id, diasSemana: [3], valorVez: 20000 });
+  const recs = [casa, fax, rec('base', { mes: '2026-01', valor: 500000 })];
+  assert.equal(C.vezesNoMes('2026-09', [3]), 5, 'September 2026 has 5 Wednesdays');
+  assert.equal(C.vezesNoMes('2026-10', [3]), 4);
+  assert.equal(C.vezesNoMes('2026-09', [1, 3]), 9, 'Mondays and Wednesdays');
+  let f = C.fixosDoMes(C.index(recs), '2026-09').itens[0];
+  assert.deepEqual([f.vezes, f.previsto, f.pago, f.valor], [5, 100000, false, 100000]);
+  assert.equal(C.fixosDoMes(C.index(recs), '2026-10').itens[0].previsto, 80000);
+  recs.push(lanc({ tipo: 'fixa', valor: 20000, data: '2026-09-02', catId: casa.id, fixoId: fax.id }));
+  recs.push(lanc({ tipo: 'fixa', valor: 20000, data: '2026-09-09', catId: casa.id, fixoId: fax.id }));
+  f = C.fixosDoMes(C.index(recs), '2026-09').itens[0];
+  assert.deepEqual([f.pagas, f.pago, f.valor], [2, false, 100000]);
+  const s = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(s.aVir, 60000, '3 diárias still to come');
+  assert.equal(s.gastos, 40000);
+  const prox = C.proximosMeses(C.index(recs), '2026-10', 3);
+  assert.deepEqual(prox.map(x => x.fixos), [80000, 80000, 100000], 'Oct 4, Nov 4, Dec 5 Wednesdays');
+});

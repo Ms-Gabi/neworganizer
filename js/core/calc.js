@@ -239,6 +239,19 @@ export const fixosAtivos = (ix, mes) => list(ix, 'fixo').filter(f => fixoAtivo(f
 
 // Fixed costs of a month: the real amount once a bill is entered, else the
 // expected one. Yearly costs (IPVA, seguro) are spread as a monthly provisão.
+// How many times given weekdays (0 = Sunday ... 6 = Saturday) happen in a month.
+export function vezesNoMes(mes, diasSemana) {
+  const [y, m] = mes.split('-').map(Number);
+  let n = 0;
+  for (let d = 1; d <= daysInMonth(mes); d++) if (diasSemana.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) n++;
+  return n;
+}
+
+export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.length > 0 && f.valorVez > 0;
+
+// What a fixed bill should cost in a given month (diárias change with the calendar).
+export const previstoDoFixo = (f, mes) => (porDiaria(f) ? vezesNoMes(mes, f.diasSemana) * f.valorVez : (f.valorPrevisto || 0));
+
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
   const fixos = fixosAtivos(ix, mes);
@@ -248,6 +261,16 @@ export function fixosDoMes(ix, mes) {
     const real = pagos.length ? sum(pagos) : null;
     const anual = !!f.anual;
     const venceEsteMes = anual ? Number(mes.slice(5, 7)) === (f.mesVenc || 1) : true;
+    // per visit (diária every Wednesday): 4 or 5 a month, paid one by one
+    if (porDiaria(f)) {
+      const vezes = vezesNoMes(mes, f.diasSemana);
+      const previsto = vezes * f.valorVez;
+      const pago = pagos.length >= vezes;
+      return {
+        fixo: f, anual: false, venceEsteMes: true, previsto, real, pago, vezes, pagas: pagos.length,
+        valor: pago ? real : Math.max(previsto, real || 0), provisao: 0, lancs: pagos,
+      };
+    }
     return {
       fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null,
       valor: real != null ? real : (f.valorPrevisto || 0),
@@ -473,7 +496,7 @@ export function sobraDoMes(ix, mes, hoje) {
   const base = baseDe(ix, mes);
   const salario = rendas.base || base;
   const gastos = resumoDoMes(ix, mes, hoje).total;
-  const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => i.previsto);
+  const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
   const { de, ate } = periodoDoMes(mes, hoje);
   const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
