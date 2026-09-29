@@ -265,6 +265,11 @@ function impactoParcelas(ix, plano) {
 
 export function pagarFixo(ctx, fixo, mes) {
   let data = mes !== thisMonth() ? dateIn(mes, fixo.diaVenc || 1) : today();
+  if (C.porDiaria(fixo) && fixo.depois) {
+    // one payment for last month's diárias
+    const i = C.fixosDoMes(D.ix(), mes).itens.find(x => x.fixo.id === fixo.id);
+    return quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: i?.previsto || 0, obs: fixo.nome, data });
+  }
   if (C.porDiaria(fixo) && mes !== thisMonth()) {
     // another month: the next diária not paid yet
     const pagas = (C.fixosDoMes(D.ix(), mes).itens.find(i => i.fixo.id === fixo.id)?.pagas) || 0;
@@ -496,7 +501,7 @@ export function metaForm(ctx, editing = null) {
 // ---------------------------------------------------------------- fixed cost / subscription
 
 export function fixoForm(ctx, editing = null, preset = {}) {
-  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)), cada: editing?.cada || 1 };
+  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)), cada: editing?.cada || 1, depois: editing ? !!editing.depois : true };
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${editing ? 'Editar conta fixa' : st.assinatura ? 'Nova assinatura' : 'Nova conta fixa'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form class="stack" id="ff">
@@ -507,6 +512,8 @@ export function fixoForm(ctx, editing = null, preset = {}) {
         <div class="field"><span class="lbl">Em quais dias</span><div class="chips" id="ff-dias"></div></div>
         <div class="field"><span class="lbl">Com que frequência</span><div class="chips" id="ff-cada"></div></div>
         <div class="field" id="ff-pw" ${st.cada === 2 ? '' : 'hidden'}><label for="ff-prim">Uma data em que ela vem</label><input class="input" type="date" id="ff-prim" value="${editing?.primeira || ''}"><span class="hint">Pode ser a última ou a próxima vez. Daí o app conta semana sim, semana não.</span></div>
+        <div class="field"><span class="lbl">Quando você paga</span><div class="chips" id="ff-quando"></div></div>
+        <div class="field" id="ff-dpw" ${st.depois ? '' : 'hidden'}><label for="ff-diapg">Dia do pagamento</label><input class="input" id="ff-diapg" inputmode="numeric" value="${editing?.depois ? editing.diaVenc || '' : ''}" placeholder="5"></div>
         <div class="field"><label for="ff-vez">Valor por diária</label>${moneyInput('ff-vez', editing?.valorVez ?? null, { big: false })}</div>
         <div class="small ink2" id="ff-prev"></div>
       </div>
@@ -535,6 +542,8 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     const vez = parseMoney($('#ff-vez', sheet).value) || 0;
     $('#ff-cada', sheet).innerHTML = chips([{ id: '1', nome: 'Toda semana' }, { id: '2', nome: 'Semana sim, semana não' }], String(st.cada), 'cada');
     $('#ff-pw', sheet).hidden = st.cada !== 2;
+    $('#ff-quando', sheet).innerHTML = chips([{ id: 'depois', nome: 'No mês seguinte' }, { id: 'vez', nome: 'A cada diária' }], st.depois ? 'depois' : 'vez', 'quando');
+    $('#ff-dpw', sheet).hidden = !st.depois;
     const dias = [...st.dias].sort();
     if (!dias.length) { $('#ff-prev', sheet).textContent = 'Escolha pelo menos um dia.'; return; }
     const prim = $('#ff-prim', sheet);
@@ -543,8 +552,9 @@ export function fixoForm(ctx, editing = null, preset = {}) {
       for (let k = 0; k < 7; k++) { const d = addDays(today(), k); if (dias.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) { prim.value = d; break; } }
     }
     const linha = (m) => {
-      const datas = C.datasNoMes(m, dias, st.cada, prim.value || null);
-      return `${fmtMonthShort(m)}: ${datas.length} ${dias.length === 1 ? DIAS_PL[dias[0]] : 'diárias'}${st.cada === 2 ? ` (dias ${datas.map(d => Number(d.slice(8))).join(', ')})` : ''}${vez ? ` = ${fmtMoney(datas.length * vez)}` : ''}`;
+      const ref = st.depois ? addMonths(m, -1) : m;
+      const datas = C.datasNoMes(ref, dias, st.cada, prim.value || null);
+      return `${st.depois ? `Paga em ${fmtMonthShort(m)}, por ${fmtMonthShort(ref)}` : fmtMonthShort(m)}: ${datas.length} ${dias.length === 1 ? DIAS_PL[dias[0]] : 'diárias'}${st.cada === 2 ? ` (dias ${datas.map(d => Number(d.slice(8))).join(', ')})` : ''}${vez ? ` = ${fmtMoney(datas.length * vez)}` : ''}`;
     };
     $('#ff-prev', sheet).innerHTML = [thisMonth(), addMonths(thisMonth(), 1), addMonths(thisMonth(), 2)].map(m => esc(linha(m))).join('<br>');
   };
@@ -562,6 +572,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     const b = e.target.closest('button');
     if (!b) return;
     if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.quando) { st.depois = b.dataset.quando === 'depois'; renderDias(); return; }
     if (b.dataset.cada) { st.cada = Number(b.dataset.cada); renderDias(); return; }
     if (b.dataset.dow) { const k = Number(b.dataset.dow); if (st.dias.has(k)) st.dias.delete(k); else st.dias.add(k); renderDias(); return; }
     if (b.dataset.cat) { st.catId = b.dataset.cat; renderCats(); }
@@ -582,13 +593,13 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     if (st.diaria && (!st.dias.size || !vez)) return toast('Escolha os dias e o valor por diária.');
     const prim = $('#ff-prim', sheet).value;
     if (st.diaria && st.cada === 2 && !/^\d{4}-\d{2}-\d{2}$/.test(prim)) return toast('Escolha uma data em que ela vem.');
-    const { diasSemana, valorVez, cada, primeira, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
+    const { diasSemana, valorVez, cada, primeira, depois, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
     await D.save({
       ...resto,
       nome, catId: st.catId,
       valorPrevisto: st.diaria ? vez : parseMoney($('#ff-valor', sheet).value) || 0,
-      diaVenc: st.diaria ? 1 : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
-      ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}) } : {}),
+      diaVenc: st.diaria ? (st.depois ? Math.min(31, Math.max(1, parseInt($('#ff-diapg', sheet).value, 10) || 5)) : 1) : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
+      ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}), ...(st.depois ? { depois: true } : {}) } : {}),
       assinatura: $('#ff-ass', sheet).checked,
       anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
     });

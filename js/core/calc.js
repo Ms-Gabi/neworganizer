@@ -263,7 +263,9 @@ export const datasDaDiaria = (f, mes) => datasNoMes(mes, f.diasSemana, f.cada ||
 export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.length > 0 && f.valorVez > 0;
 
 // What a fixed bill should cost in a given month (diárias change with the calendar).
-export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mes).length * f.valorVez : (f.valorPrevisto || 0));
+// Paid after the month is done ("depois"): this month pays last month's diárias.
+export const mesDasDiarias = (f, mes) => (f.depois ? addMonths(mes, -1) : mes);
+export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mesDasDiarias(f, mes)).length * f.valorVez : (f.valorPrevisto || 0));
 
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
@@ -275,6 +277,16 @@ export function fixosDoMes(ix, mes) {
     const anual = !!f.anual;
     const venceEsteMes = anual ? Number(mes.slice(5, 7)) === (f.mesVenc || 1) : true;
     // per visit (diária every Wednesday): 4 or 5 a month, paid one by one
+    if (porDiaria(f) && f.depois) {
+      // one payment on the pay day, for all of last month's diárias
+      const ref = mesDasDiarias(f, mes);
+      const vezes = datasDaDiaria(f, ref).length;
+      const previsto = vezes * f.valorVez;
+      return {
+        fixo: f, anual: false, venceEsteMes: true, previsto, real, pago: real != null || vezes === 0, vezes, ref, depois: true,
+        valor: real != null ? real : previsto, provisao: 0, lancs: pagos,
+      };
+    }
     if (porDiaria(f)) {
       const vezes = datasDaDiaria(f, mes).length;
       const previsto = vezes * f.valorVez;
