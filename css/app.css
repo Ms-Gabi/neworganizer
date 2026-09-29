@@ -586,3 +586,7 @@ details.guia code { font-size: 12.5px; background: var(--surface-2); padding: 1p
 .catrow.cr .name { flex-direction: column; align-items: stretch; gap: 0; min-width: 0; }
 .catrow.cr .chev { width: 16px; height: 16px; color: var(--ink-3, var(--ink-2)); }
 .catrow.cr.card { padding: 12px 14px; }
+
+/* organizing a category: the picker under each purchase */
+.item.reorg { flex-wrap: wrap; gap: 6px 12px; }
+.item.reorg select { flex-basis: 100%; padding-top: 8px; padding-bottom: 8px; }

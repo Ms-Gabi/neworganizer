@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { barChart } from './chart.js';
 import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA, capaArte } from './views.js';
-import { metaArt, moneyInput, TIPO_RENDA } from './forms.js';
+import { metaArt, moneyInput, TIPO_RENDA, catSelect } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
 import { setupStep, planilhaPassos, segredoInfo, capturaCard } from './cartoes.js';
 import { sugerirCategoria, chaveDe } from '../core/fatura.js';
@@ -299,6 +299,22 @@ function porCategoria(ix, cm, mes) {
   </div>`;
 }
 
+// One purchase to another category; the others from the same place can follow.
+async function moverCategoria(id, catId) {
+  const rec = D.get(id);
+  if (!rec || !catId || rec.catId === catId) return;
+  const ix = D.ix();
+  const k = C.chave(rec.obs);
+  const iguais = !k ? [] : [...(ix.lanc || []).filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa')), ...(ix.parc || [])]
+    .filter(x => x.id !== id && x.catId !== catId && C.chave(x.obs) === k);
+  await D.save({ ...rec, catId });
+  const nome = C.catMap(D.ix()).get(catId)?.nome || '';
+  if (iguais.length && await confirmSheet(`Mover também as outras ${iguais.length}?`, `Há mais ${iguais.length === 1 ? '1 compra' : `${iguais.length} compras`} de "${rec.obs}" em outras categorias ou meses. Todas vão para ${nome}.`, { ok: 'Mover todas', cancel: 'Só esta' })) {
+    await D.saveMany(iguais.map(x => ({ ...x, catId })));
+    toast(`${iguais.length + 1} compras em ${nome}`);
+  } else toast(`Movida para ${nome}`);
+}
+
 export function lancamentos(ctx) {
   const ix = D.ix();
   const hoje = today();
@@ -334,7 +350,20 @@ export function lancamentos(ctx) {
   const ontem = addDays(hoje, -1);
   const dia = (d) => (d === hoje ? 'Hoje' : d === ontem ? 'Ontem' : fmtDate(d));
 
+  // organizing a category: each purchase gets its category picker right there
+  const opcoes = catF ? [...C.escolhiveis(ix, 'variavel'), ...C.escolhiveis(ix, 'fixo')].map(c => ({ id: c.id, nome: c.nome })) : [];
+  const rowOrganizar = (i) => {
+    const titulo = i.obs || cm.get(i.catId)?.nome || 'Gasto';
+    const q = titulo.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return `<div class="item tx reorg" data-q="${esc(q)}">
+      <button class="grow" data-act="edit" data-id="${i.id}" style="border:0;background:none;text-align:left;padding:0;min-width:0">
+        <div class="t ellipsis">${esc(titulo)}</div><div class="s">${i._k === 'parc' ? `parcela ${i.i}/${i.n}` : ''}</div></button>
+      <div class="amt">- ${money(i.valor)}</div>
+      ${catSelect(ix, opcoes, cm.has(i.catId) ? i.catId : null, `data-catsel="${i.id}" aria-label="Categoria de ${esc(titulo)}"`)}
+    </div>`;
+  };
   const row = (i) => {
+    if (catF && i.sinal === -1 && !i.reembolso) return rowOrganizar(i);
     const c = cm.get(i.catId);
     const meta = i.metaId ? D.get(i.metaId) : null;
     let titulo, sub, ic, key;
@@ -367,7 +396,7 @@ export function lancamentos(ctx) {
       ${porCat ? '' : `<div class="search">${icon('search')}<input id="tx-q" type="search" placeholder="Buscar lugar, categoria ou forma de pagamento" aria-label="Buscar" value="${esc(ctx.state.busca || '')}"></div>
       <div class="seg soft">${[['todos', 'Todos'], ['entradas', 'Entradas'], ['gastos', 'Gastos'], ['guardado', 'Guardado']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="filtro" data-v="${k}">${l}</button>`).join('')}</div>`}
       ${catF ? `<button class="chip soft" data-act="catfiltro" data-id="">${catF === SEM_CAT ? icon('dots') : catIcon(cm.get(exato || catF))}${esc(catNome)} ${icon('x')}</button>
-        <div class="hint">Toque numa compra para mudar a categoria.</div>` : ''}
+        <div class="hint">Mude a categoria direto na lista. Se houver outras compras do mesmo lugar, o app pergunta se move todas.</div>` : ''}
       ${pend.length ? notice(`<b>${pend.length} ${pend.length === 1 ? 'pendente' : 'pendentes'}</b> para classificar`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }) : ''}
     </div>
     ${monthPicker(mes)}
@@ -384,6 +413,8 @@ export function lancamentos(ctx) {
   return {
     html,
     mount(root) {
+      // on the list itself: it is redrawn each time, the view is not
+      $('#tx-list', root)?.addEventListener('change', (e) => { if (e.target.dataset.catsel) moverCategoria(e.target.dataset.catsel, e.target.value || null); });
       const q = $('#tx-q', root);
       if (!q) return;
       const apply = () => {
