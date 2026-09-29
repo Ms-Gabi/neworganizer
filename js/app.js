@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -319,8 +319,16 @@ function registerSW() {
     });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(() => {});
+  // the new version took over: reload now, or as soon as the open form closes
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  const recarregar = () => {
+    if (reloaded) return;
+    if (document.querySelector('.sheet')) return setTimeout(recarregar, 1000);
+    reloaded = true;
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', recarregar);
+  window.addEventListener('focus', () => navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}));
 }
 
 // ---------------------------------------------------------------- boot
