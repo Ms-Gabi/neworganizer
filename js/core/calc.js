@@ -474,9 +474,12 @@ export function sobraDoMes(ix, mes, hoje) {
   const salario = rendas.base || base;
   const gastos = resumoDoMes(ix, mes, hoje).total;
   const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => i.previsto);
-  const usado = gastos + aVir;
+  // what I put aside from the salary is no longer there to spend (freela savings never came from it)
+  const { de, ate } = periodoDoMes(mes, hoje);
+  const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
+  const usado = gastos + aVir + guardado;
   return {
-    salario, recebido: rendas.base > 0, gastos, aVir, sobra: salario - usado,
+    salario, recebido: rendas.base > 0, gastos, aVir, guardado, sobra: salario - usado,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
   };

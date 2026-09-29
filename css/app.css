@@ -574,3 +574,4 @@ details.guia code { font-size: 12.5px; background: var(--surface-2); padding: 1p
 .ref-row .t { font-weight: 500; font-size: 14px; }
 .ref-row .s { font-size: 12px; color: var(--muted); }
 .ref-row .amt { font-size: 14px; white-space: nowrap; }
+.c-good { background: var(--good); }

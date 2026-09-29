@@ -454,6 +454,11 @@ test('money left this month goes down with every expense and counts bills still 
   assert.equal(s.aVir, 2190, 'rent is paid now');
   assert.equal(s.sobra, 480000 - 215000 - 2190);
   assert.equal(s.freela, 100000, 'freela apart, never part of what is left');
+  recs.push(lanc({ tipo: 'invest', valor: 50000, data: '2026-09-11' }));
+  recs.push(lanc({ tipo: 'aporte', valor: 90000, data: '2026-09-11', voluntario: true }));
+  s = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-12');
+  assert.equal(s.guardado, 50000, 'saved from the salary; the freela part is not');
+  assert.equal(s.sobra, 480000 - 215000 - 2190 - 50000);
 });
 
 test('reimbursements lower the cost of what they refer to and are never income', () => {
