@@ -3,7 +3,7 @@
 // Apps on one github.io address share one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
-const VERSION = `${PREFIX}0.9.0`;
+const VERSION = `${PREFIX}0.9.1`;
 const FILES = [
   './',
   'index.html',
@@ -24,7 +24,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
+  // take over as soon as the new files are cached: an update never waits for a tap
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
