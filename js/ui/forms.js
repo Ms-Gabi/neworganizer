@@ -60,7 +60,7 @@ function lembrancas(ix) {
 const pagtoIc = (p) => (p.tipo === 'credito' || p.tipo === 'debito' ? 'card' : p.tipo === 'pix' ? 'bolt' : 'coins');
 
 // Changing a category: every option under its group, easier to find than a long row.
-function catSelect(ix, opts, catId) {
+export function catSelect(ix, opts, catId, attrs = 'id="qa-cat"') {
   const cm = C.catMap(ix);
   const grupos = new Map();
   for (const o of opts) {
@@ -70,7 +70,7 @@ function catSelect(ix, opts, catId) {
     grupos.get(g).push(o);
   }
   const ordem = [...grupos.keys()].sort((a, b) => (a === 'Outras') - (b === 'Outras') || (a === 'Contas fixas') - (b === 'Contas fixas') || a.localeCompare(b, 'pt-BR'));
-  return `<select class="input" id="qa-cat"><option value="" ${catId ? '' : 'selected'}>Escolha...</option>${ordem.map(g => `<optgroup label="${esc(g)}">${grupos.get(g).map(o => `<option value="${o.id}" ${o.id === catId ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  return `<select class="input" ${attrs}><option value="" ${catId ? '' : 'selected'}>Escolha...</option>${ordem.map(g => `<optgroup label="${esc(g)}">${grupos.get(g).map(o => `<option value="${o.id}" ${o.id === catId ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</optgroup>`).join('')}</select>`;
 }
 
 // ---------------------------------------------------------------- quick add / edit
@@ -113,8 +113,7 @@ export function quickAdd(ctx, preset = {}) {
       ${moneyInput('qa-valor', valor0, { autofocus: !editing })}
       <div id="qa-err" class="err center" hidden></div>
       <div class="field"><label for="qa-obs">Onde / o quê</label>
-        <input class="input" id="qa-obs" maxlength="60" value="${esc(st.obs)}" placeholder="iFood, cafeteria, Uber..." list="qa-mem">
-        <datalist id="qa-mem">${[...mem.values()].slice(0, 40).map(x => `<option value="${esc(x.obs)}"></option>`).join('')}</datalist>
+        <input class="input" id="qa-obs" maxlength="60" value="${esc(st.obs)}" placeholder="iFood, cafeteria, Uber..." autocomplete="off">
         <span class="hint">Escrever o lugar ajuda o app a achar os gastos que se repetem. Nunca dados de cartão ou conta.</span></div>
       <div id="qa-dyn" class="stack"></div>
       <div class="stack-sm">
