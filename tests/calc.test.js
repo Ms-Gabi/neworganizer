@@ -327,7 +327,9 @@ test('an installment plan already running when I start', () => {
   assert.equal(a[0].restantes, 4);
   assert.equal(a[0].atual, 7);
   assert.equal(a[0].falta, 152000);
-  assert.equal(a[0].termina, '2027-02');
+  assert.equal(a[0].termina, '2027-03', 'the last one is paid on the bill of 05/03');
+  assert.equal(a[0].ultimaVence, '2027-03-05');
+  assert.equal(a[0].proximaVence, '2026-12-05');
   // without a card: starts next month
   assert.equal(C.parcelamentoExistente({ valorParcela: 100, n: 3, faltam: 3, hoje: '2026-09-28' }).data, '2026-10-28');
 });
@@ -411,4 +413,45 @@ test('subcategories: spending by leaf, reports by group, only leaves are picked'
   assert.deepEqual(C.escolhiveis(ix, 'variavel').map(c => c.nome).sort(), ['Carros de aplicativo', 'Combustível', 'Lazer']);
   assert.equal(C.nomeCat(cm, comb.id), 'Transporte › Combustível');
   assert.equal(C.nomeCat(cm, outro.id), 'Lazer');
+});
+
+test('card insurance and annual fee count as subscriptions from the first bill', () => {
+  const seg = rec('cat', { nome: 'Seguros do cartão', grupo: 'variavel', recorrente: true });
+  const anu = rec('cat', { nome: 'Anuidade', grupo: 'variavel', recorrente: true });
+  const recs = [seg, anu,
+    lanc({ valor: 990, data: '2026-09-10', catId: seg.id, obs: 'Seguro Cartão Protegido' }),
+    rec('parc', { valorTotal: 36000, n: 12, jaPagas: 2, data: '2026-07-10', catId: anu.id, obs: 'Anuidade' })];
+  const a = C.assinaturas(C.index(recs), '2026-09');
+  assert.deepEqual(a.detectadas.map(d => [d.nome, d.valor, d.anual, d.parcela]), [['Anuidade', 3000, 36000, '3/12'], ['Seguro Cartão Protegido', 990, 11880, null]]);
+  assert.equal(a.totalMensal, 3990);
+});
+
+test('installments: the one on the closed bill counts until that bill is paid', () => {
+  const cartao = { id: 'c1', kind: 'pagto', tipo: 'credito', fechamento: 26, vencimento: 2 };
+  // 10 installments of 457,93; the 8th is on the bill that closed 26/09 (due 02/10)
+  const p = { id: 'p1', kind: 'parc', valorTotal: 457930, n: 10, jaPagas: 7, data: '2026-02-20', pagto: 'c1', obs: 'Consultora' };
+  let a = C.parcelamentosAtivos(C.index([cartao, p]), '2026-09-29')[0];
+  assert.deepEqual([a.atual, a.restantes, a.falta, a.proximaStatus, a.ultimaVence], [8, 3, 137379, 'fechada', '2026-12-02']);
+  const pago = { id: 'g1', kind: 'pagfat', pagto: 'c1', vence: '2026-10-02', valor: 45793, data: '2026-09-30' };
+  a = C.parcelamentosAtivos(C.index([cartao, p, pago]), '2026-09-30')[0];
+  assert.deepEqual([a.atual, a.restantes, a.falta, a.proximaStatus], [9, 2, 91586, 'aberta']);
+});
+
+test('money left this month goes down with every expense and counts bills still to come', () => {
+  const { recs, cats, aluguel } = eu();
+  let s = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-05');
+  assert.equal(s.salario, 500000, 'expected salary while not received');
+  assert.equal(s.recebido, false);
+  assert.equal(s.aVir, 200000 + 2190, 'rent and Spotify still to come (yearly insurance is not due in September)');
+  assert.equal(s.sobra, 500000 - 202190);
+  recs.push(rec('renda', { tipo: 'base', valor: 480000, data: '2026-09-05' }));
+  recs.push(rec('renda', { tipo: 'freela', valor: 100000, data: '2026-09-06' }));
+  recs.push(lanc({ valor: 5000, data: '2026-09-06', catId: cats.delivery.id }));
+  recs.push(lanc({ tipo: 'fixa', valor: 210000, data: '2026-09-10', catId: cats.moradia.id, fixoId: aluguel.id }));
+  s = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-12');
+  assert.equal(s.salario, 480000, 'what really came in');
+  assert.equal(s.gastos, 215000);
+  assert.equal(s.aVir, 2190, 'rent is paid now');
+  assert.equal(s.sobra, 480000 - 215000 - 2190);
+  assert.equal(s.freela, 100000, 'freela apart, never part of what is left');
 });

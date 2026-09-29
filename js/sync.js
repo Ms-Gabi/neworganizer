@@ -31,6 +31,14 @@ export async function codigoDaPlanilha(segredo) {
   return txt.replace('__SEGREDO__', segredo).replace('__CAPTURA__', await codigoCaptura(segredo));
 }
 
+// A supermarket receipt page (NFC-e), fetched by my sheet's script.
+export async function buscarNota(url) {
+  const st = D.settings();
+  if (!st.planilhaUrl || !st.planilhaSegredo) throw new Error('Conecte a planilha Google primeiro.');
+  const out = await post(st.planilhaUrl, st.planilhaSegredo, { acao: 'nfce', url }, 45000);
+  return out.html;
+}
+
 // Sends a test capture exactly like the Shortcuts do.
 export async function testarCaptura(url, segredo) {
   return post(url, await codigoCaptura(segredo), { acao: 'capturar', valor: '0,01', texto: 'Teste de captura', origem: 'atalho' }, 30000);
@@ -133,7 +141,13 @@ export function tabelas(ix, hoje) {
   const metas = (ix.meta || []).map(m => { const p = C.metaProgresso(ix, m, mes0); return [m.nome, m.alvo || 0, p.guardado, p.falta, m.prazo || '', m.arquivada ? 'Concluída' : 'Ativa']; });
   const cartoes = (ix.pagto || []).map(p => [p.nome, PAGTO_TIPO[p.tipo] || p.tipo, p.fechamento || '', p.vencimento || '']);
 
+  const itensMercado = [];
+  for (const l of (ix.lanc || []).filter(l => Array.isArray(l.itens) && !l.pendente).sort((a, b) => (a.data < b.data ? 1 : -1))) {
+    for (const i of l.itens) itensMercado.push([l.data, l.obs || '', i.d, i.t, i.v]);
+  }
+
   return {
+    'Itens do mercado': { cab: ['Data', 'Loja', 'Item', 'Tipo', 'Valor'], tipos: ['data', 'texto', 'texto', 'texto', 'dinheiro'], linhas: itensMercado },
     'Lançamentos': { cab: ['Data', 'Tipo', 'Onde / o quê', 'Categoria', 'Valor', 'Como pagou', 'Parcela'], tipos: ['data', 'texto', 'texto', 'texto', 'dinheiro', 'texto', 'texto'], linhas: lanc },
     'Entradas': { cab: ['Data', 'Tipo', 'De onde', 'Valor', 'Separado', 'Para curtir'], tipos: ['data', 'texto', 'texto', 'dinheiro', 'texto', 'dinheiro'], linhas: entradas },
     'Faturas': { cab: ['Cartão', 'Vence', 'Fecha', 'Compras', 'Saldo inicial', 'Pago', 'Falta', 'Situação'], tipos: ['texto', 'data', 'data', 'dinheiro', 'dinheiro', 'dinheiro', 'dinheiro', 'texto'], linhas: faturas },

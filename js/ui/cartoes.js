@@ -64,6 +64,15 @@ export function cartoesScreen() {
   return { html };
 }
 
+// Where the next installment is: the closed bill still to pay, the open one...
+function ondeParcela(a) {
+  if (!a.cartao) return `em ${fmtDate(a.proximaVence)}`;
+  if (a.proximaStatus === 'atrasada') return 'na fatura atrasada';
+  if (a.proximaStatus === 'fechada') return 'na fatura fechada (a pagar)';
+  if (a.proximaStatus === 'aberta') return 'na fatura aberta';
+  return `na fatura de ${fmtDate(a.proximaVence)}`;
+}
+
 export function parcelamentosCard(ativos, { titulo = 'Parcelamentos' } = {}) {
   const cm = C.catMap(D.ix());
   const total = ativos.reduce((a, x) => a + x.falta, 0);
@@ -71,7 +80,7 @@ export function parcelamentosCard(ativos, { titulo = 'Parcelamentos' } = {}) {
     <div class="card-title"><h3>${titulo}</h3><button class="link" data-act="parcexistente">${icon('plus')} Já existia</button></div>
     ${ativos.length ? `<div>${ativos.map(a => `<button class="drop-row" data-act="edit" data-id="${a.parc.id}" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left">
       <div class="icirc sm ${tone(a.parc.catId)}">${catIcon(cm.get(a.parc.catId))}</div>
-      <div class="grow"><div class="t ellipsis">${esc(a.parc.obs || cm.get(a.parc.catId)?.nome || 'Parcelado')}</div><div class="s">${esc(D.get(a.parc.pagto)?.nome || 'sem cartão')} · ${a.atual} de ${a.n} · até ${esc(fmtMonthShort(a.termina))}</div></div>
+      <div class="grow"><div class="t ellipsis">${esc(a.parc.obs || cm.get(a.parc.catId)?.nome || 'Parcelado')}</div><div class="s">${esc(D.get(a.parc.pagto)?.nome || 'sem cartão')} · ${a.atual}ª de ${a.n} ${esc(ondeParcela(a))}<br>${a.restantes === 1 ? 'é a última' : `última na ${a.cartao ? 'fatura de' : 'data'} ${esc(fmtDate(a.ultimaVence))}`}</div></div>
       <div class="r"><div class="t">${money(a.valorMes)}<span class="small muted">/mês</span></div><div class="s">faltam ${esc(fmtMoney(a.falta))}</div></div>
     </button>`).join('')}</div>
     <div class="row between small ink2" style="margin-top:10px"><span>Ainda vai sair em parcelas</span><b>${money(total)}</b></div>` : '<div class="small muted">Nenhum parcelamento. Se já existe algum de antes, toque em "Já existia".</div>'}

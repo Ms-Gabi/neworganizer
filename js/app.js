@@ -10,6 +10,7 @@ import * as Sync from './sync.js';
 import * as Lock from './lock.js';
 import * as B from './ui/bloqueio.js';
 import { importarSheet } from './ui/importar.js';
+import { notaSheet } from './ui/nota.js';
 import { thisMonth, today, fmtDate } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
@@ -18,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -206,6 +207,7 @@ const ACTIONS = {
   parcexistente: () => K.parcExistenteForm(ctx),
   importarpdf: (d) => importarSheet(ctx, d.id, d.vence || null),
   saldocartao: (d) => K.saldoForm(ctx, d.id),
+  nota: () => { closeSheet(true); notaSheet(ctx); },
   descartar: async (d) => { await D.remove(d.id); toast('Descartado', { action: 'Desfazer', onAction: () => D.restore(d.id) }); },
   copiarcaptura: async () => {
     const c = await Sync.codigoCaptura(D.settings().planilhaSegredo);

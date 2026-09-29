@@ -89,6 +89,7 @@ export function quickAdd(ctx, preset = {}) {
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${title}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form id="qa" class="stack" autocomplete="off">
+      ${editing ? '' : `<button type="button" class="chip soft" data-act="nota" style="align-self:flex-start">${icon('cart')} Nota do mercado (QR code)</button>`}
       ${moneyInput('qa-valor', valor0, { autofocus: !editing })}
       <div id="qa-err" class="err center" hidden></div>
       <div class="field"><label for="qa-obs">Onde / o quê</label>

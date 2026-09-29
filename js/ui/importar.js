@@ -12,7 +12,7 @@ import { icon } from './icons.js';
 import { esc, money, $, $$ } from './dom.js';
 import { openSheet, closeSheet, toast } from './overlay.js';
 
-const JUROS = 'Juros e tarifas';
+const JUROS = 'Juros e IOF';
 
 // Which bill: the one asked for, else the one the PDF says, else the one to pay now.
 function escolherFatura(ix, cartao, hoje, vencePedido, venceLido) {
@@ -79,8 +79,10 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
   const vence = escolherFatura(ix, cartao, hoje, vencePedido, pre.vencimento) || venceGuess;
   const r = F.lerFatura(linhas, { ref: monthOf(vence) });
   const fecha = C.fechamentoDe(monthOf(vence), cartao.fechamento, cartao.vencimento);
-  const cats = [...C.escolhiveis(ix, 'variavel'), ...C.escolhiveis(ix, 'fixo')];
   const cmAll = C.catMap(ix);
+  // one A to Z list, shown as "Group › Subcategory"
+  const cats = [...C.escolhiveis(ix, 'variavel'), ...C.escolhiveis(ix, 'fixo')]
+    .sort((a, b) => C.nomeCat(cmAll, a.id).localeCompare(C.nomeCat(cmAll, b.id), 'pt-BR', { sensitivity: 'base' }));
   const mem = memoria(ix);
   const doCartao = (ix.lanc || []).filter(l => l.pagto === cartao.id && !l.pendente);
   const planos = (ix.parc || []).filter(p => p.pagto === cartao.id);
@@ -168,7 +170,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
       return { ...x, usar: el.querySelector('.imp-ok').checked, desc: el.querySelector('.imp-desc').value.trim().slice(0, 60) || x.desc, cat: el.querySelector('.imp-cat').value };
     }).filter(x => x.usar);
     if (!escolhidas.length) return toast('Nenhuma compra marcada.');
-    // a missing suggested category (e.g. "Juros e tarifas") is created once
+    // a missing suggested category is created once
     const novas = new Map();
     for (const x of escolhidas.filter(x => x.cat === '__nova')) {
       if (!novas.has(x.novaCat)) {

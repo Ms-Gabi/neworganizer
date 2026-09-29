@@ -110,3 +110,13 @@ test('purchase e-mails become Pendentes; the rest is skipped; never read twice',
   api.desativarEmails();
   assert.equal(gmail.triggers.length, 0);
 });
+
+test('receipt pages: only with the main code, only from .gov.br', () => {
+  const url = 'http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode?p=33260912345678000190650010000123451000123456|2|1|1|ABCDEF';
+  const { post, gmail } = loadScript(SEG, { captura: CAP, paginas: { [url]: '<div id="u20">MERCADO</div>' } });
+  assert.equal(post({ segredo: CAP, acao: 'nfce', url }).ok, false, 'the capture code cannot fetch pages');
+  assert.deepEqual(post({ segredo: SEG, acao: 'nfce', url }), { ok: true, html: '<div id="u20">MERCADO</div>' });
+  assert.equal(post({ segredo: SEG, acao: 'nfce', url: 'https://evil.com/?gov.br/' }).ok, false);
+  assert.equal(post({ segredo: SEG, acao: 'nfce', url: url.replace('p=', 'q=') }).ok, false, 'error pages are reported');
+  assert.deepEqual(gmail.buscas, [url, url.replace('p=', 'q=')], 'nothing else is ever fetched');
+});

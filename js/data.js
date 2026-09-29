@@ -3,7 +3,7 @@
 
 import * as store from './store.js';
 import { index } from './core/calc.js';
-import { defaultCats, DEFAULT_PAGTOS, GRUPOS } from './seed.js';
+import { defaultCats, DEFAULT_PAGTOS, planoGrupos } from './seed.js';
 
 export const APP_ID = 'gf-organizer';
 
@@ -126,22 +126,14 @@ export async function setupDefaults() {
   await garantirGrupos();
 }
 
-// Categories created before subcategories existed: build the groups
-// (Alimentação, Transporte) around what is already there, never losing entries.
+// Keeps the categories on the phone in the current shape: every group
+// exists, each subcategory sits in its group (moving it if it was elsewhere,
+// renaming an old name), and nothing ever loses its entries. A category that
+// became a group (Casa, Saúde e farmácia) keeps what was recorded on it.
 export async function garantirGrupos() {
-  const sem = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const cats = () => [...state.recs.values()].filter(r => r.kind === 'cat' && !r.excluidoEm);
-  if (!cats().length) return;
-  const mudar = [];
-  for (const [nome, icone, filhos] of GRUPOS) {
-    let pai = cats().find(c => sem(c.nome) === sem(nome) && !c.pai);
-    if (!pai) { pai = { kind: 'cat', id: newId(), nome, grupo: 'variavel', icone, ordem: 20, extra: false }; mudar.push(pai); }
-    for (const [n, i, extra] of filhos) {
-      const c = cats().find(x => sem(x.nome) === sem(n));
-      if (!c) mudar.push({ kind: 'cat', id: newId(), nome: n, grupo: 'variavel', icone: i, ordem: 21, extra: !!extra, pai: pai.id });
-      else if (!c.pai && c.id !== pai.id) mudar.push({ ...c, pai: pai.id });
-    }
-  }
+  const cats = [...state.recs.values()].filter(r => r.kind === 'cat' && !r.excluidoEm);
+  if (!cats.length) return;
+  const mudar = planoGrupos(cats, newId);
   if (mudar.length) await saveMany(mudar);
 }
 
@@ -156,7 +148,7 @@ const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'c
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo'];
-const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo'];
+const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente'];
 
 export function validRec(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
@@ -167,6 +159,10 @@ export function validRec(r) {
   for (const k of ['mes', 'prazo', 'desde', 'ate', 'quitadoMes']) if (r[k] != null && !(typeof r[k] === 'string' && MONTH.test(r[k]))) return false;
   for (const k of TEXTS) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 200)) return false;
   for (const k of BOOLS) if (r[k] != null && typeof r[k] !== 'boolean') return false;
+  if (r.itens != null) {
+    if (!Array.isArray(r.itens) || r.itens.length > 300) return false;
+    for (const i of r.itens) if (!i || typeof i.d !== 'string' || i.d.length > 80 || !Number.isSafeInteger(i.v) || typeof i.t !== 'string' || i.t.length > 30) return false;
+  }
   if (r.limites != null) {
     if (typeof r.limites !== 'object' || Array.isArray(r.limites)) return false;
     for (const [k, v] of Object.entries(r.limites)) if (!ID.test(k) || !Number.isSafeInteger(v) || v < 0) return false;

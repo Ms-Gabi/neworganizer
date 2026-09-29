@@ -62,21 +62,27 @@ export function porGrupo(porCat, cm) {
 }
 
 // What can be picked for an entry: groups show their subcategories instead.
+// A to Z, ignoring accents and case (Ótica sorts as Otica).
+export const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+
+// What can be picked for an entry, A to Z: groups show their subcategories
+// instead of themselves.
 export function escolhiveis(ix, grupo) {
   const todas = catsOf(ix, grupo).filter(c => !c.arquivada);
-  const filhos = (id) => todas.filter(c => c.pai === id);
-  const out = [];
-  for (const c of todas.filter(c => !c.pai || !todas.some(p => p.id === c.pai))) {
-    const f = filhos(c.id);
-    if (f.length) out.push(...f); else out.push(c);
-  }
-  return out;
+  const temFilhos = new Set(todas.filter(c => c.pai).map(c => c.pai));
+  return todas.filter(c => !temFilhos.has(c.id)).sort(porNome);
 }
 
+// Groups A to Z, each followed by its subcategories A to Z.
 export function catsOf(ix, grupo) {
-  return list(ix, 'cat')
-    .filter(c => !grupo || c.grupo === grupo)
-    .sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
+  const todas = list(ix, 'cat').filter(c => !grupo || c.grupo === grupo);
+  const ids = new Set(todas.map(c => c.id));
+  const out = [];
+  for (const c of todas.filter(c => !c.pai || !ids.has(c.pai)).sort(porNome)) {
+    out.push(c);
+    out.push(...todas.filter(x => x.pai === c.id).sort(porNome));
+  }
+  return out;
 }
 
 // "iFood *Pedido 123" and "ifood pedido" -> "ifood pedido"
@@ -383,6 +389,25 @@ export function assinaturas(ix, mes) {
     const ultimo = ls.slice().sort((a, b) => (a.data < b.data ? 1 : -1))[0];
     detectadas.push({ chave: k, nome: String(ultimo.obs).trim(), valor: ultimo.valor, catId: ultimo.catId, meses: meses.size, dia: dayOf(ultimo.data), anual: ultimo.valor * 12 });
   }
+  // charges in "recurring" categories (card insurance, annual fee): one bill is
+  // enough to know they come every month
+  const cm = catMap(ix);
+  const recorrente = (catId) => !!cm.get(catId)?.recorrente;
+  const ja = new Set(detectadas.map(d => d.chave));
+  const cobr = new Map();
+  const janela = (m) => m <= mes && m >= addMonths(mes, -1);
+  for (const l of list(ix, 'lanc')) {
+    if (l.pendente || l.fixoId || !recorrente(l.catId) || !janela(monthOf(l.data)) || l.valor <= 0) continue;
+    const k = chave(l.obs) || `cat:${l.catId}`;
+    if (!conhecidas.has(k) && !ja.has(k) && (!cobr.has(k) || cobr.get(k).data < l.data)) cobr.set(k, { data: l.data, nome: String(l.obs || cm.get(l.catId).nome).trim(), valor: l.valor, catId: l.catId });
+  }
+  for (const p of list(ix, 'parc')) {
+    if (!recorrente(p.catId)) continue;
+    const x = parcelasAtivas(p).find(y => janela(y.mes));
+    const k = chave(p.obs) || `cat:${p.catId}`;
+    if (x && !conhecidas.has(k) && !ja.has(k)) cobr.set(k, { data: x.data, nome: String(p.obs || cm.get(p.catId).nome).trim(), valor: x.valor, catId: p.catId, parcela: `${x.i}/${x.n}` });
+  }
+  for (const [k, c] of cobr) detectadas.push({ chave: k, nome: c.nome, valor: c.valor, catId: c.catId, meses: 1, dia: dayOf(c.data), anual: c.valor * 12, cobranca: true, parcela: c.parcela || null });
   detectadas.sort((a, b) => b.valor - a.valor);
   registradas.sort((a, b) => b.mensal - a.mensal);
   const totalMensal = sum(registradas, a => a.mensal) + sum(detectadas);
@@ -408,6 +433,23 @@ export function coberturaBase(ix, mes, hoje) {
     ok: base > 0 && recorrente <= base,
     semBase: base <= 0,
     gastos, freela: rendas.freela, usoFreela,
+  };
+}
+
+// What is left of the salary this month, going down with every expense:
+// salary (received, or the expected one) minus everything spent so far minus
+// the fixed bills still to come this month. Freelas stay apart (for saving).
+export function sobraDoMes(ix, mes, hoje) {
+  const rendas = rendasDoMes(ix, mes);
+  const base = baseDe(ix, mes);
+  const salario = rendas.base || base;
+  const gastos = resumoDoMes(ix, mes, hoje).total;
+  const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => i.previsto);
+  const usado = gastos + aVir;
+  return {
+    salario, recebido: rendas.base > 0, gastos, aVir, sobra: salario - usado,
+    pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
+    freela: rendas.freela,
   };
 }
 
@@ -592,20 +634,34 @@ export function faturasResumo(ix, hoje, meses = 12) {
   };
 }
 
-// Every installment plan still running: which one is next, how many are
-// left, how much is still to pay and when it ends.
+// Every installment plan still running: which one is next, where it is (the
+// closed bill to pay, the open one, a later one), how many are left, how much
+// is still to pay and the due date of the last one. On a card, an installment
+// stops counting when its bill is paid; without a card, when its month passes.
 export function parcelamentosAtivos(ix, hoje) {
   const mes0 = monthOf(hoje);
+  const bills = new Map();
+  const onde = (p, x) => {
+    const c = p.pagto ? ix.byId.get(p.pagto) : null;
+    if (c && c.tipo === 'credito' && c.fechamento && c.vencimento) {
+      if (!bills.has(c.id)) bills.set(c.id, new Map(faturasDoCartao(ix, c, hoje).map(f => [f.vence, f])));
+      const vence = faturaDe(x.data, c.fechamento, c.vencimento);
+      const status = bills.get(c.id).get(vence)?.status || 'futura';
+      return { vence, status, paga: status === 'paga' };
+    }
+    return { vence: x.dia, status: x.mes < mes0 ? 'passada' : 'futura', paga: x.mes < mes0 };
+  };
   return list(ix, 'parc').map(p => {
-    const todas = parcelasDe(p);
-    const futuras = todas.filter(x => !x.anterior && x.mes >= mes0);
+    const futuras = parcelasAtivas(p).map(x => ({ ...x, ...onde(p, x) })).filter(x => !x.paga);
     if (!futuras.length) return null;
-    const doMes = futuras.find(x => x.mes === mes0);
+    const prox = futuras[0];
+    const ult = futuras[futuras.length - 1];
     return {
-      parc: p, valorMes: futuras[0].valor, atual: (doMes || futuras[0]).i, n: p.n,
-      restantes: futuras.length, falta: sum(futuras), termina: futuras[futuras.length - 1].mes,
+      parc: p, valorMes: prox.valor, atual: prox.i, n: p.n, restantes: futuras.length, falta: sum(futuras),
+      proximaVence: prox.vence, proximaStatus: prox.status, ultimaVence: ult.vence, termina: monthOf(ult.vence),
+      cartao: !!(p.pagto && ix.byId.get(p.pagto)?.tipo === 'credito'),
     };
-  }).filter(Boolean).sort((a, b) => (a.termina < b.termina ? -1 : 1));
+  }).filter(Boolean).sort((a, b) => (a.ultimaVence < b.ultimaVence ? -1 : 1));
 }
 
 // How much of each coming month is already taken from the salary by fixed
