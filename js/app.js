@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.9.7';
+const VERSION = '0.9.8';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -358,6 +358,10 @@ let pendingRender = false;
   // copy to my sheet: now, when the internet comes back, and when the app comes back to the front
   Sync.sincronizar().catch(() => {});
   window.addEventListener('online', () => Sync.sincronizar().catch(() => {}));
+  // while the app is open, look for new captures (Apple Pay, e-mails) every 2 minutes
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && D.settings().planilhaUrl && !sheetOpen()) Sync.sincronizar().catch(() => {});
+  }, 120000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       // blurred in the app switcher; the lock starts counting
