@@ -489,6 +489,11 @@ test('diárias: every Wednesday, 4 or 5 a month, paid one by one', () => {
   assert.equal(C.vezesNoMes('2026-09', [3]), 5, 'September 2026 has 5 Wednesdays');
   assert.equal(C.vezesNoMes('2026-10', [3]), 4);
   assert.equal(C.vezesNoMes('2026-09', [1, 3]), 9, 'Mondays and Wednesdays');
+  // every other Wednesday, known visit on 2026-09-02: 02, 16, 30 in Sept; 14, 28 in Oct
+  assert.deepEqual(C.datasNoMes('2026-09', [3], 2, '2026-09-02'), ['2026-09-02', '2026-09-16', '2026-09-30']);
+  assert.deepEqual(C.datasNoMes('2026-10', [3], 2, '2026-09-02'), ['2026-10-14', '2026-10-28']);
+  assert.deepEqual(C.datasNoMes('2026-08', [3], 2, '2026-09-02'), ['2026-08-05', '2026-08-19'], 'works before the known date too');
+  assert.equal(C.previstoDoFixo({ diasSemana: [5], valorVez: 15000, cada: 2, primeira: '2026-10-09' }, '2026-10'), 30000, 'every other Friday: Oct 9 and 23');
   let f = C.fixosDoMes(C.index(recs), '2026-09').itens[0];
   assert.deepEqual([f.vezes, f.previsto, f.pago, f.valor], [5, 100000, false, 100000]);
   assert.equal(C.fixosDoMes(C.index(recs), '2026-10').itens[0].previsto, 80000);

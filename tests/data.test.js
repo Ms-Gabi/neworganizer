@@ -22,3 +22,10 @@ test('validRec accepts normal records and rejects injected ones', () => {
 test('own app id, never the couple app', () => {
   assert.equal(APP_ID, 'gf-organizer');
 });
+
+test('diária fields: every 1 or 2 weeks, a real date', () => {
+  const f = { id: 'f1', kind: 'fixo', nome: 'Faxineira', diasSemana: [3], valorVez: 20000 };
+  assert.equal(validRec({ ...f, cada: 2, primeira: '2026-09-02' }), true);
+  assert.equal(validRec({ ...f, cada: 3 }), false);
+  assert.equal(validRec({ ...f, primeira: '02/09/2026' }), false);
+});

@@ -239,18 +239,31 @@ export const fixosAtivos = (ix, mes) => list(ix, 'fixo').filter(f => fixoAtivo(f
 
 // Fixed costs of a month: the real amount once a bill is entered, else the
 // expected one. Yearly costs (IPVA, seguro) are spread as a monthly provisão.
-// How many times given weekdays (0 = Sunday ... 6 = Saturday) happen in a month.
-export function vezesNoMes(mes, diasSemana) {
+// Diária dates in a month: given weekdays (0 = Sunday ... 6 = Saturday), every
+// week or every other week. Every other week counts from one known visit date.
+export function datasNoMes(mes, diasSemana, cada = 1, primeira = null) {
   const [y, m] = mes.split('-').map(Number);
-  let n = 0;
-  for (let d = 1; d <= daysInMonth(mes); d++) if (diasSemana.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) n++;
-  return n;
+  const out = [];
+  for (let d = 1; d <= daysInMonth(mes); d++) {
+    if (!diasSemana.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) continue;
+    const data = dateIn(mes, d);
+    if (cada === 2 && primeira) {
+      // weeks counted from the Sunday that starts the known visit's week
+      const [py, pm, pd] = primeira.split('-').map(Number);
+      const domingo = addDays(primeira, -new Date(Date.UTC(py, pm - 1, pd)).getUTCDay());
+      if (Math.floor(daysBetween(domingo, data) / 7) % 2 !== 0) continue;
+    }
+    out.push(data);
+  }
+  return out;
 }
+export const vezesNoMes = (mes, diasSemana, cada, primeira) => datasNoMes(mes, diasSemana, cada, primeira).length;
+export const datasDaDiaria = (f, mes) => datasNoMes(mes, f.diasSemana, f.cada || 1, f.primeira || null);
 
 export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.length > 0 && f.valorVez > 0;
 
 // What a fixed bill should cost in a given month (diárias change with the calendar).
-export const previstoDoFixo = (f, mes) => (porDiaria(f) ? vezesNoMes(mes, f.diasSemana) * f.valorVez : (f.valorPrevisto || 0));
+export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mes).length * f.valorVez : (f.valorPrevisto || 0));
 
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
@@ -263,7 +276,7 @@ export function fixosDoMes(ix, mes) {
     const venceEsteMes = anual ? Number(mes.slice(5, 7)) === (f.mesVenc || 1) : true;
     // per visit (diária every Wednesday): 4 or 5 a month, paid one by one
     if (porDiaria(f)) {
-      const vezes = vezesNoMes(mes, f.diasSemana);
+      const vezes = datasDaDiaria(f, mes).length;
       const previsto = vezes * f.valorVez;
       const pago = pagos.length >= vezes;
       return {
