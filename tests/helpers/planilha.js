@@ -19,6 +19,8 @@ function fakeSheets() {
     getLastRow() { let n = 0; this.data.forEach((row, i) => { if (row && row.some(x => x !== '' && x != null)) n = i + 1; }); return n; }
     getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
     setFrozenRows() {}
+    appendRow(row) { this.data[this.getLastRow()] = [...row]; }
+    deleteRows(r, n) { this.data.splice(r - 1, n); }
     clearContents() { this.data = []; }
   }
   const ss = {

@@ -67,7 +67,7 @@ test('readable tabs: money in reais, dates as dates, formulas stay text', () => 
 const CAP = 'c'.repeat(24);
 
 test('capture code: only creates a Pendente, never reads', () => {
-  const { post } = loadScript(SEG, { captura: CAP });
+  const { post, abas } = loadScript(SEG, { captura: CAP });
   assert.equal(post({ segredo: 'x', acao: 'capturar', valor: 10 }).ok, false);
   assert.equal(post({ segredo: CAP, acao: 'sync' }).ok, false, 'the capture code cannot sync');
   assert.equal(post({ segredo: CAP, acao: 'testar' }).ok, false, 'nor test the connection');
@@ -76,6 +76,11 @@ test('capture code: only creates a Pendente, never reads', () => {
   assert.equal(post({ segredo: CAP, acao: 'capturar', valor: 'abc' }).ok, false);
   const all = post({ segredo: SEG, acao: 'sync' }).recs;
   assert.equal(all.length, 1);
+  // every attempt is written down, without the codes
+  const log = abas.get('_capturas').data;
+  assert.deepEqual(log.slice(1).map(l => l[1]), ['código de captura errado', 'ok', 'valor inválido']);
+  assert.equal(log[2][2], 'R$ 1.234,56');
+  assert.ok(!JSON.stringify(log).includes(CAP), 'the capture code is never logged');
   assert.equal(all[0].pendente, true);
   assert.equal(all[0].valor, 123456);
   assert.equal(all[0].origem, 'applepay');
@@ -119,4 +124,14 @@ test('receipt pages: only with the main code, only from .gov.br', () => {
   assert.equal(post({ segredo: SEG, acao: 'nfce', url: 'https://evil.com/?gov.br/' }).ok, false);
   assert.equal(post({ segredo: SEG, acao: 'nfce', url: url.replace('p=', 'q=') }).ok, false, 'error pages are reported');
   assert.deepEqual(gmail.buscas, [url, url.replace('p=', 'q=')], 'nothing else is ever fetched');
+});
+
+test('capture without an amount still becomes a Pendente to fill in', () => {
+  const { post, abas } = loadScript(SEG, { captura: CAP });
+  const r = post({ segredo: CAP, acao: 'capturar', valor: '', texto: 'Padaria Real', origem: 'applepay' });
+  assert.deepEqual(r, { ok: true, valor: 0, texto: 'Padaria Real' });
+  assert.equal(post({ segredo: SEG, acao: 'sync' }).recs[0].valor, 0);
+  assert.equal(abas.get('_capturas').data[1][1], 'ok, sem valor');
+  for (let i = 0; i < 60; i++) post({ segredo: CAP, acao: 'capturar', valor: '1,00', texto: 'x' });
+  assert.equal(abas.get('_capturas').getLastRow(), 51, 'keeps only the last 50');
 });

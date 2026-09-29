@@ -450,7 +450,7 @@ export function pendentesScreen() {
   for (const l of (ix.lanc || []).filter(l => l.obs && l.catId && !l.pendente).sort((a, b) => (a.data < b.data ? -1 : 1))) mem.set(chaveDe(l.obs), l.catId);
   const lancs = (ix.lanc || []).filter(l => !l.pendente);
   // the same purchase captured twice (Apple Pay and the store's e-mail, say)
-  const duplicado = (p) => [...pend, ...lancs].some(o => o.id !== p.id && o.valor === p.valor && Math.abs(daysBetween(o.data, p.data)) <= 2);
+  const duplicado = (p) => p.valor > 0 && [...pend, ...lancs].some(o => o.id !== p.id && o.valor === p.valor && Math.abs(daysBetween(o.data, p.data)) <= 2);
   const html = `${topbar('Pendentes')}
     <div class="stack">
       <p class="ink2 small" style="margin:0">O que chegou do Apple Pay, dos atalhos, dos e-mails de compra ou do "salvar rápido". Só entra nas contas depois de classificado.</p>
@@ -461,7 +461,7 @@ export function pendentesScreen() {
         return `<div class="pend-card">
           <div class="row">
             <div class="icirc">${icon(o[1])}</div>
-            <div class="grow"><div class="mid">${money(p.valor)}</div><div class="small ink2">${esc(p.texto || 'Sem descrição')} · ${esc(fmtDate(p.data))} · ${o[0]}</div>
+            <div class="grow"><div class="mid">${p.valor > 0 ? money(p.valor) : '<span class="warn">Sem valor: toque e digite</span>'}</div><div class="small ink2">${esc(p.texto || 'Sem descrição')} · ${esc(fmtDate(p.data))} · ${o[0]}</div>
               ${sug.catId ? `<div class="small" style="margin-top:2px">${icon('sparkle', 'tiny-ic')} ${esc(cm.get(sug.catId)?.nome || '')}</div>` : ''}
               ${dup ? '<div class="small warn" style="margin-top:2px">Pode ser repetido: tem outro com o mesmo valor perto desta data.</div>' : ''}</div>
           </div>

@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.9.6';
+const VERSION = '0.9.7';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
