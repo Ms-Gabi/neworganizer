@@ -3,7 +3,7 @@
 // Apps on one github.io address share one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
-const VERSION = `${PREFIX}0.8.7`;
+const VERSION = `${PREFIX}0.8.8`;
 const FILES = [
   './',
   'index.html',

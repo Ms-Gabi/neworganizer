@@ -78,6 +78,8 @@ export function quickAdd(ctx, preset = {}) {
     auto: !editing?.catId,
   };
   if (editing?.pendente) st.tipo = 'gasto';
+  // bills are paid from the To pay list (or Contas fixas): + is for purchases and savings
+  const contaFixa = st.tipo === 'fixa';
   const valor0 = isParc ? editing.valorTotal : (editing?.valor ?? preset.valor);
   const mem = lembrancas(D.ix());
   // a captured Pendente comes with its place: suggest the category and card
@@ -127,7 +129,7 @@ export function quickAdd(ctx, preset = {}) {
     const parcs = st.parcelado && st.n >= 2 && v > 0 ? installments(v, st.n) : null;
     const ontem = addDays(today(), -1);
     dyn.innerHTML = `
-      ${isParc || editing?.pendente ? '' : `<div class="chips">${chips(TIPOS, st.tipo, 'tipo')}</div>`}
+      ${isParc || editing?.pendente || contaFixa ? '' : `<div class="chips">${chips(TIPOS.filter(t => t.id !== 'fixa'), st.tipo, 'tipo')}</div>`}
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
       ${st.tipo === 'fixa' ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
       ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
