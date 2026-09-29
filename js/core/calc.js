@@ -6,7 +6,7 @@
 // Lixeira (ignored here). Everything belongs to one person: me.
 
 import { TOTAL_BPS, applyBps, installments, allocate } from './money.js';
-import { monthOf, addMonths, dateIn, dayOf, daysInMonth, daysBetween, addDays } from './dates.js';
+import { monthOf, mesDe, diaDoMes, getDiaCiclo, addMonths, dateIn, dayOf, daysInMonth, daysBetween, addDays } from './dates.js';
 
 export const DEFAULTS = {
   freelaGuardar: 9000,   // 90% of every freela is saved, 10% is for fun
@@ -106,7 +106,7 @@ export function baseDe(ix, mes) {
 const ehSalario = (r) => r.tipo !== 'freela' && r.tipo !== 'reembolso';
 
 export function rendasDoMes(ix, mes) {
-  const items = list(ix, 'renda').filter(r => monthOf(r.data) === mes);
+  const items = list(ix, 'renda').filter(r => mesDe(r.data) === mes);
   const base = sum(items.filter(ehSalario));
   const freela = sum(items.filter(r => r.tipo === 'freela'));
   const reembolso = sum(items.filter(r => r.tipo === 'reembolso'));
@@ -164,7 +164,7 @@ export function separarFreela(valor, guardarBps = DEFAULTS.freelaGuardar) {
 // ---------------------------------------------------------------- entries
 
 export function lancsDoMes(ix, mes) {
-  return list(ix, 'lanc').filter(l => !l.pendente && monthOf(l.data) === mes);
+  return list(ix, 'lanc').filter(l => !l.pendente && mesDe(l.data) === mes);
 }
 
 export function pendentes(ix) {
@@ -225,7 +225,7 @@ function fixoAtivo(f, mes) {
 // the salary of each coming month.
 export function mesDePagamento(ix, x) {
   const c = x.pagto ? ix.byId.get(x.pagto) : null;
-  if (c && c.tipo === 'credito' && c.fechamento && c.vencimento) return monthOf(faturaDe(x.data, c.fechamento, c.vencimento));
+  if (c && c.tipo === 'credito' && c.fechamento && c.vencimento) return mesDe(faturaDe(x.data, c.fechamento, c.vencimento));
   return x.mes;
 }
 
@@ -258,7 +258,13 @@ export function datasNoMes(mes, diasSemana, cada = 1, primeira = null) {
   return out;
 }
 export const vezesNoMes = (mes, diasSemana, cada, primeira) => datasNoMes(mes, diasSemana, cada, primeira).length;
-export const datasDaDiaria = (f, mes) => datasNoMes(mes, f.diasSemana, f.cada || 1, f.primeira || null);
+export function datasDaDiaria(f, mes) {
+  if (f.depois || getDiaCiclo() === 1) return datasNoMes(mes, f.diasSemana, f.cada || 1, f.primeira || null);
+  // one by one: the visits inside the money month (28/09 to 27/10)
+  const { de, fim } = periodoDoMes(mes);
+  return [...datasNoMes(monthOf(de), f.diasSemana, f.cada || 1, f.primeira || null), ...datasNoMes(monthOf(fim), f.diasSemana, f.cada || 1, f.primeira || null)]
+    .filter(d => d >= de && d <= fim);
+}
 
 export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.length > 0 && f.valorVez > 0;
 
@@ -351,14 +357,22 @@ export function gastosEntre(ix, de, ate) {
   return out;
 }
 
-const fimDoMes = (mes) => `${mes}-${String(daysInMonth(mes)).padStart(2, '0')}`;
-
-// The period of a month; the current month only runs until today.
+// The period of a (money) month; the current one only runs until today.
+// With a salary day (28), October runs from 28/09 to 27/10.
 export function periodoDoMes(mes, hoje) {
-  const de = `${mes}-01`;
-  const fim = fimDoMes(mes);
-  const ate = hoje && monthOf(hoje) === mes ? hoje : fim;
+  const dia = getDiaCiclo();
+  const de = dia > 1 ? dateIn(addMonths(mes, -1), dia) : `${mes}-01`;
+  const fim = dia > 1 ? dateIn(mes, dia - 1) : `${mes}-${String(daysInMonth(mes)).padStart(2, '0')}`;
+  const ate = hoje && mesDe(hoje) === mes ? hoje : fim;
   return { de, ate, fim };
+}
+
+// The previous month cut at the same number of days as this one so far.
+function mesmoTrechoAnterior(mes, atual) {
+  const ant = periodoDoMes(addMonths(mes, -1));
+  if (atual.ate === atual.fim) return ant;
+  const corte = addDays(ant.de, daysBetween(atual.de, atual.ate));
+  return { de: ant.de, ate: corte < ant.fim ? corte : ant.fim };
 }
 
 // Fixed x variable, cost per day, income and what was left, for any period.
@@ -404,9 +418,8 @@ export function sobrouPorMes(ix, ateMes, n = 6, hoje) {
 // This period against the same number of days of the previous one.
 export function comparar(ix, mes, hoje) {
   const atual = periodoDoMes(mes, hoje);
-  const ant = addMonths(mes, -1);
-  const corte = dateIn(ant, dayOf(atual.ate));
-  const antes = resumoEntre(ix, `${ant}-01`, atual.ate === atual.fim ? fimDoMes(ant) : corte).total;
+  const a = mesmoTrechoAnterior(mes, atual);
+  const antes = resumoEntre(ix, a.de, a.ate).total;
   const agora = resumoEntre(ix, atual.de, atual.ate).total;
   return { agora, antes, diff: agora - antes, pct: antes > 0 ? Math.round(((agora - antes) * TOTAL_BPS) / antes) : null };
 }
@@ -460,7 +473,7 @@ const mediana = (vals) => {
 export function assinaturas(ix, mes) {
   const registradas = fixosAtivos(ix, mes).filter(f => f.assinatura).map(f => {
     // no expected amount typed: the last payment says what it costs
-    const ultimo = list(ix, 'lanc').filter(l => l.fixoId === f.id && !l.pendente && l.valor > 0 && monthOf(l.data) <= mes).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+    const ultimo = list(ix, 'lanc').filter(l => l.fixoId === f.id && !l.pendente && l.valor > 0 && mesDe(l.data) <= mes).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
     const valor = f.valorPrevisto || ultimo?.valor || 0;
     const mensal = f.anual ? Math.round(valor / 12) : valor;
     return { fixo: f, mensal, anual: mensal * 12 };
@@ -469,7 +482,7 @@ export function assinaturas(ix, mes) {
   const grupos = new Map();
   for (const l of list(ix, 'lanc')) {
     if (l.pendente || l.fixoId || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
-    const m = monthOf(l.data);
+    const m = mesDe(l.data);
     if (m > mes || m < addMonths(mes, -2)) continue;
     const k = chave(l.obs);
     if (!k || conhecidas.has(k)) continue;
@@ -478,7 +491,7 @@ export function assinaturas(ix, mes) {
   }
   const detectadas = [];
   for (const [k, ls] of grupos) {
-    const meses = new Set(ls.map(l => monthOf(l.data)));
+    const meses = new Set(ls.map(l => mesDe(l.data)));
     if (meses.size < 2 || ls.length > meses.size + 1) continue; // many charges a month = a habit, not a subscription
     const med = mediana(ls.map(l => l.valor));
     if (!ls.every(l => Math.abs(l.valor - med) <= Math.max(100, med / 20))) continue;
@@ -497,7 +510,7 @@ export function assinaturas(ix, mes) {
   const cobr = new Map();
   const janela = (m) => m <= mes && m >= addMonths(mes, -1);
   for (const l of list(ix, 'lanc')) {
-    if (l.pendente || l.fixoId || !recorrente(l.catId) || !janela(monthOf(l.data)) || l.valor <= 0) continue;
+    if (l.pendente || l.fixoId || !recorrente(l.catId) || !janela(mesDe(l.data)) || l.valor <= 0) continue;
     const k = chave(l.obs) || `cat:${l.catId}`;
     if (!conhecidas.has(k) && !ja.has(k) && (!cobr.has(k) || cobr.get(k).data < l.data)) cobr.set(k, { data: l.data, nome: String(l.obs || cm.get(l.catId).nome).trim(), valor: l.valor, catId: l.catId });
   }
@@ -551,7 +564,7 @@ export function sobraDoMes(ix, mes, hoje) {
   const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
   // installments due later this month are coming too
   const { fim } = periodoDoMes(mes);
-  const parcAVir = hoje && monthOf(hoje) === mes && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela')) : 0;
+  const parcAVir = hoje && mesDe(hoje) === mes && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela')) : 0;
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
   const { de, ate } = periodoDoMes(mes, hoje);
   const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
@@ -576,7 +589,7 @@ export function aPagarDoMes(ix, mes, hoje) {
     out.push({
       tipo: 'fixo', id: i.fixo.id, nome: i.fixo.nome, fixo: i.fixo, falta,
       valor: porVez ? i.fixo.valorVez : falta,
-      vence: porVez ? (datasDaDiaria(i.fixo, mes)[i.pagas] || null) : dateIn(mes, i.fixo.diaVenc || 1),
+      vence: porVez ? (datasDaDiaria(i.fixo, mes)[i.pagas] || null) : diaDoMes(mes, i.fixo.diaVenc || 1),
       porVez, pagas: i.pagas, vezes: i.vezes, ref: i.ref || null,
     });
   }
@@ -674,7 +687,7 @@ export function metaProgresso(ix, meta, hojeMes) {
   }
   const pct = meta.alvo ? Math.min(TOTAL_BPS, Math.round((guardado * TOTAL_BPS) / meta.alvo)) : 0;
   const porMesHist = new Map();
-  for (const l of aportes) porMesHist.set(monthOf(l.data), (porMesHist.get(monthOf(l.data)) || 0) + l.valor);
+  for (const l of aportes) porMesHist.set(mesDe(l.data), (porMesHist.get(mesDe(l.data)) || 0) + l.valor);
   return { guardado, falta, pct, porMes, porMesHist, aportes };
 }
 
@@ -755,12 +768,12 @@ export function faturasResumo(ix, hoje, meses = 12) {
       atrasado: sum(fs.filter(f => f.status === 'atrasada'), f => f.falta),
     };
   });
-  const mes0 = monthOf(hoje);
+  const mes0 = mesDe(hoje);
   const porMes = [];
   for (let i = 0; i < meses; i++) {
     const mes = addMonths(mes0, i);
     const base = baseDe(ix, mes);
-    const total = sum(porCartao.flatMap(c => c.faturas.filter(f => monthOf(f.vence) === mes && f.status !== 'paga')), f => f.falta);
+    const total = sum(porCartao.flatMap(c => c.faturas.filter(f => mesDe(f.vence) === mes && f.status !== 'paga')), f => f.falta);
     porMes.push({ mes, total, base, pct: base > 0 ? Math.round((total * TOTAL_BPS) / base) : null });
   }
   return {
@@ -776,7 +789,7 @@ export function faturasResumo(ix, hoje, meses = 12) {
 // is still to pay and the due date of the last one. On a card, an installment
 // stops counting when its bill is paid; without a card, when its month passes.
 export function parcelamentosAtivos(ix, hoje) {
-  const mes0 = monthOf(hoje);
+  const mes0 = mesDe(hoje);
   const bills = new Map();
   const onde = (p, x) => {
     const c = p.pagto ? ix.byId.get(p.pagto) : null;
@@ -815,7 +828,7 @@ export function proximosMeses(ix, desde, n = 12, extra = null) {
     for (const f of faturasDoCartao(ix, c, hoje)) {
       const v = Math.min(f.inicial, f.falta);
       if (v <= 0) continue;
-      const m = monthOf(f.vence) < desde ? desde : monthOf(f.vence);
+      const m = mesDe(f.vence) < desde ? desde : mesDe(f.vence);
       antigasPorMes.set(m, (antigasPorMes.get(m) || 0) + v);
     }
   }
@@ -835,10 +848,9 @@ export function proximosMeses(ix, desde, n = 12, extra = null) {
 // Category totals of this month so far against the same days of last month.
 export function variacaoCategorias(ix, mes, hoje) {
   const atual = periodoDoMes(mes, hoje);
-  const ant = addMonths(mes, -1);
-  const ateAnt = atual.ate === atual.fim ? fimDoMes(ant) : dateIn(ant, dayOf(atual.ate));
+  const a = mesmoTrechoAnterior(mes, atual);
   const agora = gastoPorCategoria(ix, atual.de, atual.ate);
-  const antes = gastoPorCategoria(ix, `${ant}-01`, ateAnt);
+  const antes = gastoPorCategoria(ix, a.de, a.ate);
   const ids = new Set([...agora.keys(), ...antes.keys()]);
   return [...ids].filter(Boolean).map(catId => {
     const a = agora.get(catId) || 0;
@@ -849,5 +861,5 @@ export function variacaoCategorias(ix, mes, hoje) {
 
 // Months with any real entries.
 export function mesesComDados(ix) {
-  return new Set(list(ix, 'lanc').filter(l => !l.pendente).map(l => monthOf(l.data))).size;
+  return new Set(list(ix, 'lanc').filter(l => !l.pendente).map(l => mesDe(l.data))).size;
 }

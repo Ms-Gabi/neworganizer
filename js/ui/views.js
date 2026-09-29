@@ -2,7 +2,7 @@
 
 import { icon } from './icons.js';
 import { esc, money, pct, bar } from './dom.js';
-import { fmtMonth, addMonths, thisMonth } from '../core/dates.js';
+import { fmtMonth, fmtDateShort, addMonths, dateIn, thisMonth, getDiaCiclo } from '../core/dates.js';
 import { TOTAL_BPS } from '../core/money.js';
 import * as C from '../core/calc.js';
 import { metaArt } from './forms.js';
@@ -16,7 +16,7 @@ export function monthPicker(mes, { act = 'mes' } = {}) {
   const canNext = next <= thisMonth();
   return `<div class="monthpick">
     <button class="icon-btn" data-act="${act}" data-mes="${addMonths(mes, -1)}" aria-label="Mês anterior">${icon('left')}</button>
-    <div class="m">${esc(fmtMonth(mes, { cap: true }))}</div>
+    <div class="m">${esc(fmtMonth(mes, { cap: true }))}${getDiaCiclo() > 1 ? `<div class="small ink2" style="font-family:var(--sans)">${esc(fmtDateShort(dateIn(addMonths(mes, -1), getDiaCiclo())))} a ${esc(fmtDateShort(dateIn(mes, getDiaCiclo() - 1)))}</div>` : ''}</div>
     <button class="icon-btn" data-act="${act}" data-mes="${next}" aria-label="Próximo mês" ${canNext ? '' : 'disabled style="opacity:.3"'}>${icon('right')}</button>
   </div>`;
 }

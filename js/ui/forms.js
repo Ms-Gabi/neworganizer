@@ -3,7 +3,7 @@
 import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import { parseMoney, fmtMoney, fmtMoneyPlain, installments, fmtPct, TOTAL_BPS } from '../core/money.js';
-import { today, addDays, monthOf, addMonths, fmtMonthShort, fmtDate, thisMonth, dateIn } from '../core/dates.js';
+import { today, mesDe, diaDoMes, setDiaCiclo, addDays, monthOf, addMonths, fmtMonthShort, fmtDate, thisMonth, dateIn } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, $, $$ } from './dom.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
@@ -135,7 +135,7 @@ export function quickAdd(ctx, preset = {}) {
     // a fixed bill payment takes the bill's category: only old loose ones pick one
     const avulsa = !!editing && editing.kind === 'lanc' && editing.tipo === 'fixa' && !editing.fixoId;
     if ((st.tipo === 'gasto' || st.tipo === 'fixa') && st.catId && !opts.some(o => o.id === st.catId)) st.catId = null;
-    const fixos = st.tipo === 'fixa' ? C.fixosAtivos(ix, monthOf(st.data)) : [];
+    const fixos = st.tipo === 'fixa' ? C.fixosAtivos(ix, mesDe(st.data)) : [];
     const metas = st.tipo === 'aporte' ? (ix.meta || []).filter(m => !m.arquivada) : [];
     const pagtos = ix.pagto || [];
     const v = parseMoney(valorEl.value) || 0;
@@ -144,7 +144,8 @@ export function quickAdd(ctx, preset = {}) {
     dyn.innerHTML = `
       ${isParc || editing?.pendente || contaFixa ? '' : `<div class="chips">${chips(TIPOS.filter(t => t.id !== 'fixa'), st.tipo, 'tipo')}</div>`}
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
-      ${st.tipo === 'fixa' ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
+      ${st.tipo === 'fixa' && st.fixoId ? `<button type="button" class="link" data-editfixo="${st.fixoId}">${icon('edit')} Editar esta conta (valor, dia, diárias...)</button>` : ''}
+      ${st.tipo === 'fixa' && !st.fixoId ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
       ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span>${editing ? catSelect(ix, opts, st.catId) : `<div class="chips scroll">${chips(opts, st.catId, 'cat')}</div>`}</div>` : ''}
       ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
       <div class="field"><span class="lbl">Data</span>
@@ -182,6 +183,7 @@ export function quickAdd(ctx, preset = {}) {
     const ds = b.dataset;
     if ('x' in ds) return closeSheet();
     if ('novofixo' in ds) { closeSheet(true); return fixoForm(ctx); }
+    if (ds.editfixo) { closeSheet(true); return fixoForm(ctx, D.get(ds.editfixo)); }
     if (ds.tipo) { st.tipo = ds.tipo; st.catId = null; st.fixoId = null; st.metaId = null; if (st.tipo !== 'gasto') st.parcelado = false; }
     else if (ds.cat) { st.catId = ds.cat; st.auto = false; }
     else if (ds.fixo) {
@@ -290,7 +292,7 @@ function impactoParcelas(ix, plano) {
 // ---------------------------------------------------------------- fixed bill payment
 
 export function pagarFixo(ctx, fixo, mes) {
-  let data = mes !== thisMonth() ? dateIn(mes, fixo.diaVenc || 1) : today();
+  let data = mes !== thisMonth() ? diaDoMes(mes, fixo.diaVenc || 1) : today();
   if (C.porDiaria(fixo) && fixo.depois) {
     // one payment for last month's diárias
     const i = C.fixosDoMes(D.ix(), mes).itens.find(x => x.fixo.id === fixo.id);
@@ -384,7 +386,7 @@ export function recebiSheet(ctx, { editing = null, tipo = 'base' } = {}) {
     const extra = st.tipo === 'reembolso' ? { refs: [...st.refs], catId: st.refs.size ? null : st.catId } : { refs: null, catId: null };
     const rec = await D.save({ ...(editing || {}), kind: 'renda', tipo: st.tipo, valor: v, data, obs, separado: editing?.separado || false, ...extra });
     // first salary ever: it becomes the renda base
-    if (st.tipo === 'base' && !(D.ix().base || []).length) await D.save({ kind: 'base', mes: monthOf(data), valor: v });
+    if (st.tipo === 'base' && !(D.ix().base || []).length) await D.save({ kind: 'base', mes: mesDe(data), valor: v });
     closeSheet();
     if (st.tipo === 'freela' && !rec.separado) setTimeout(() => freelaSheet(ctx, rec), 300);
     else toast(st.tipo === 'reembolso' ? 'Reembolso salvo: o custo dessas compras diminuiu' : 'Entrada salva');
@@ -401,6 +403,8 @@ export function baseSheet(ctx) {
     <form class="stack" id="bs">
       ${moneyInput('bs-valor', atual, { autofocus: true })}
       <p class="small ink2" style="margin:0">O que cai todo mês, sem contar freelas. Vale de ${esc(fmtMonthShort(mes))} em diante; os meses passados continuam como estavam.</p>
+      <div class="field"><label for="bs-dia">Dia em que o salário cai</label><input class="input num" id="bs-dia" inputmode="numeric" maxlength="2" value="${esc(String(D.settings().diaSalario || 1))}">
+        <span class="hint">Ex.: 28. O salário do dia 28 é o dinheiro do mês seguinte: a partir do dia 28 o app já mostra o mês novo (de 28 a 27). Use 1 para o mês normal.</span></div>
       <button class="btn" type="submit">Salvar</button>
     </form>`);
   sheet.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) closeSheet(); });
@@ -408,8 +412,11 @@ export function baseSheet(ctx) {
     e.preventDefault();
     const v = parseMoney($('#bs-valor', sheet).value);
     if (v == null || v < 0) return;
-    const old = (ix.base || []).find(b => b.mes === mes);
-    await D.save({ ...(old || { kind: 'base', mes }), valor: v });
+    const dia = Math.min(28, Math.max(1, parseInt($('#bs-dia', sheet).value, 10) || 1));
+    if (dia !== (D.settings().diaSalario || 1)) { await D.saveSettings({ diaSalario: dia }); setDiaCiclo(dia); }
+    const m = thisMonth();
+    const old = (D.ix().base || []).find(b => b.mes === m);
+    await D.save({ ...(old || { kind: 'base', mes: m }), valor: v });
     closeSheet();
     toast('Salário salvo');
   });
@@ -548,6 +555,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
         <div class="field"><label for="ff-dia">Dia do vencimento</label><input class="input" id="ff-dia" inputmode="numeric" value="${editing?.diaVenc || preset.dia || ''}" placeholder="10"></div>
       </div>
       <label class="switch"><span>É uma assinatura?<br><span class="hint">Streaming, apps, nuvem, clube...</span></span><input type="checkbox" id="ff-ass" ${st.assinatura ? 'checked' : ''}></label>
+      <div class="field"><label for="ff-desde">Começa em (mês)</label><input class="input" type="month" id="ff-desde" value="${esc(editing?.desde || preset.desde || thisMonth())}"><span class="hint">O primeiro mês em que esta conta conta. Meses antes dele ficam sem ela.</span></div>
       <label class="switch" id="ff-anual-l" ${st.diaria ? 'hidden' : ''}><span>Anual (IPVA, seguro...)<br><span class="hint">Vira uma provisão de 1/12 por mês</span></span><input type="checkbox" id="ff-anual" ${st.anual ? 'checked' : ''}></label>
       <div class="field" id="ff-mv" ${st.anual ? '' : 'hidden'}><label for="ff-mes">Mês do vencimento (1 a 12)</label><input class="input" id="ff-mes" inputmode="numeric" value="${editing?.mesVenc || ''}"></div>
       <button class="btn" type="submit">Salvar</button>
@@ -619,10 +627,11 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     if (st.diaria && (!st.dias.size || !vez)) return toast('Escolha os dias e o valor por diária.');
     const prim = $('#ff-prim', sheet).value;
     if (st.diaria && st.cada === 2 && !/^\d{4}-\d{2}-\d{2}$/.test(prim)) return toast('Escolha uma data em que ela vem.');
-    const { diasSemana, valorVez, cada, primeira, depois, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
+    const { diasSemana, valorVez, cada, primeira, depois, ...resto } = editing || { kind: 'fixo' };
+    const desde = /^\d{4}-\d{2}$/.test($('#ff-desde', sheet).value) ? $('#ff-desde', sheet).value : (editing?.desde || preset.desde || thisMonth());
     await D.save({
       ...resto,
-      nome, catId: st.catId,
+      desde, nome, catId: st.catId,
       valorPrevisto: st.diaria ? vez : parseMoney($('#ff-valor', sheet).value) || 0,
       diaVenc: st.diaria ? (st.depois ? Math.min(31, Math.max(1, parseInt($('#ff-diapg', sheet).value, 10) || 5)) : 1) : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
       ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}), ...(st.depois ? { depois: true } : {}) } : {}),

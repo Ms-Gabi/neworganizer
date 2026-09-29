@@ -5,7 +5,7 @@ import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import * as Sync from '../sync.js';
 import { parseMoney, fmtMoney, fmtPct } from '../core/money.js';
-import { today, monthOf, addMonths, dateIn, fmtDate, fmtDateShort, fmtMonthShort, thisMonth } from '../core/dates.js';
+import { today, mesDe, monthOf, addMonths, dateIn, fmtDate, fmtDateShort, fmtMonthShort, thisMonth } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { catIcon, tone } from './views.js';
@@ -89,7 +89,7 @@ export function parcelamentosCard(ativos, { titulo = 'Parcelamentos' } = {}) {
 
 // Every coming month: salary minus fixed bills minus installments.
 export function proximosMesesCard(ix, hoje, { meses = 12, extra = null } = {}) {
-  const m = C.proximosMeses(ix, monthOf(hoje), meses, extra);
+  const m = C.proximosMeses(ix, mesDe(hoje), meses, extra);
   const base = m.find(x => x.base > 0)?.base || 0;
   if (!base) return `<div class="card"><div class="card-title"><h3>Próximos ${meses} meses</h3></div>${notice('Coloque seu <b>salário</b> para ver quanto dele as contas fixas e as parcelas já levam em cada mês.', { ic: 'coins', act: 'base' })}</div>`;
   return `<div class="card">
@@ -401,7 +401,7 @@ export function setupStep(ctx, step) {
     };
   }
   if (step === 'fixos') {
-    const fx = C.fixosAtivos(ix, monthOf(hoje));
+    const fx = C.fixosAtivos(ix, mesDe(hoje));
     return {
       nav: false,
       html: `<div class="stack" style="padding-top:36px">${dots}
