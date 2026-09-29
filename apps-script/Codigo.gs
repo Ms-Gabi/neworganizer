@@ -48,6 +48,9 @@ function doPost(e) {
     }
   }
   if (!req || SEGREDO.length < 16 || req.segredo !== SEGREDO) return resposta({ ok: false, erro: 'código secreto errado' });
+  // a supermarket receipt: the app cannot open the government page itself
+  // (the browser blocks it), so the script fetches it and hands it back
+  if (req.acao === 'nfce') return resposta(buscarNota(req.url));
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -272,4 +275,20 @@ function ativarEmails() {
 
 function desativarEmails() {
   for (const t of ScriptApp.getProjectTriggers()) if (t.getHandlerFunction() === 'lerEmails') ScriptApp.deleteTrigger(t);
+}
+
+// ---------------------------------------------------------------- nota fiscal (NFC-e)
+
+// Only the state tax pages (.gov.br) that the receipt's QR code points to.
+function buscarNota(url) {
+  const u = String(url || '').trim();
+  if (!/^https?:\/\/[a-z0-9.-]+\.gov\.br\//i.test(u)) return { ok: false, erro: 'Esse QR code não é de uma nota fiscal.' };
+  try {
+    const r = UrlFetchApp.fetch(u, { followRedirects: true, muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } });
+    const status = r.getResponseCode();
+    if (status >= 400) return { ok: false, erro: 'O site da nota respondeu com erro ' + status + '. Tente de novo mais tarde.' };
+    return { ok: true, html: r.getContentText().slice(0, 600000) };
+  } catch (err) {
+    return { ok: false, erro: 'Não consegui abrir o site da nota.' };
+  }
 }

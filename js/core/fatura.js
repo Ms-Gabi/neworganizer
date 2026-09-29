@@ -179,7 +179,12 @@ const REGRAS = [
   [/posto|shell|ipiranga|petrobras|br mania|combust|gasolin|ale combust/, 'Combustível'],
   [/metro|metrô|bilhete|sptrans|riocard|jae\b|onibus|ônibus|cptm|supervia|brt|vlt|bom\b|top\b|recarga transporte/, 'Transporte público'],
   [/spotify|netflix|disney|hbo|\bmax\b|prime video|amazon prime|youtube|apple\.com|icloud|deezer|globoplay|paramount|crunchyroll|chatgpt|openai|canva|duolingo/, 'Assinaturas'],
-  [/drogasil|droga|raia|pague menos|farm|pacheco|panvel|venancio/, 'Saúde e farmácia'],
+  [/otica|oticas|lentes|acuvue|solotica|lenscope|e-lens|elens/, 'Lentes de contato'],
+  [/petz|cobasi|pet ?shop|petlove|racao|agropet|pet center/, 'Ração e petiscos'],
+  [/veterin|vet\b|clinica vet|hospital vet/, 'Veterinário e remédios'],
+  [/banho e tosa|pet ?spa|tosa/, 'Banho e tosa'],
+  [/tok ?stok|etna|camicado|mobly|madeira ?madeira|leroy|telhanorte|c&c|westwing|zara home|imaginarium/, 'Móveis e decoração'],
+  [/fast ?shop|brastemp|electrolux|consul|arno|philco|britania|mondial eletro/, 'Eletrodomésticos'],
   [/mercadinho|minimercado|mini ?mercado|mini ?box|minuto pao|carrefour express|oxxo|\bdia\b|emporio|mercearia|conveniencia|am ?pm|select\b|hortifruti/, 'Mercadinhos'],
   [/carrefour|pao de acucar|\bextra\b|assai|atacadao|atacad|supermerc|mercado(?! ?livre| ?pago)|zona sul|prezunic|guanabara|mundial|sams club|makro/, 'Mercado'],
   [/starbucks|cafe|cafeteria|padaria|kopenhagen|cacau show|havanna|confeitaria|lanchonete/, 'Café e lanches'],
@@ -190,7 +195,9 @@ const REGRAS = [
   [/salao|salon|manicure|barbearia|sephora|boticario|natura|avon|estetica/, 'Beleza e cuidados'],
   [/cinema|cinemark|ingresso|sympla|eventim|teatro|show/, 'Lazer'],
   [/latam|gol linhas|azul linhas|airbnb|booking|hotel|decolar|123milhas/, 'Viagens'],
-  [/iof|juros|anuidade|multa|encargo|tarifa|mora/, 'Juros e tarifas'],
+  [/seguro|protecao|prestamista|perda e roubo|cartao protegido/, 'Seguros do cartão'],
+  [/anuidade/, 'Anuidade'],
+  [/iof|juros|multa|encargo|tarifa|mora\b|rotativo/, 'Juros e IOF'],
 ];
 
 // Suggested category: what I chose before for the same place, else a rule.
@@ -203,7 +210,6 @@ export function sugerirCategoria(desc, memoria, cats) {
     if (!re.test(s)) continue;
     const c = cats.find(x => sem(x.nome) === sem(nome) && !x.arquivada);
     if (c) return { catId: c.id, por: 'regra' };
-    return { catId: null, por: 'regra', nome };
   }
   return { catId: null, por: null };
 }

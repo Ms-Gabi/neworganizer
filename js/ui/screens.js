@@ -14,6 +14,7 @@ import { metaArt, moneyInput } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
 import { setupStep, planilhaPassos, segredoInfo, capturaCard } from './cartoes.js';
 import { sugerirCategoria, chaveDe } from '../core/fatura.js';
+import { porTipo } from '../core/nfce.js';
 import { bloqueioCard } from './bloqueio.js';
 
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -110,9 +111,6 @@ function periodoHome(p, hoje) {
     return { de, ate: hoje, mes, label: hoje.slice(0, 4), cmp: { agora, antes, diff: agora - antes, pct: antes > 0 ? Math.round(((agora - antes) * TOTAL_BPS) / antes) : null }, sub: 'last year' };
   }
   const r = C.periodoDoMes(mes, hoje);
-  // the first month counts from the day I started recording
-  const ini = D.settings().diagnosticoInicio;
-  if (ini && ini > r.de && ini <= hoje) r.de = ini;
   return { ...r, mes, label: monthEn(mes), cmp: C.comparar(D.ix(), mes, hoje), sub: 'last month' };
 }
 
@@ -142,6 +140,19 @@ export function inicio(ctx) {
   const metas = (ix.meta || []).filter(m => !m.arquivada);
   const top = metas.map(m => ({ m, p: C.metaProgresso(ix, m, mes) })).sort((a, b) => b.p.pct - a.p.pct).slice(0, 2);
   const cob = C.coberturaBase(ix, mes, hoje);
+  const sm = C.sobraDoMes(ix, mes, hoje);
+  // the salary going down with every expense (this month only)
+  const sobraCard = p !== 'mes' ? '' : sm.salario <= 0
+    ? notice('Add your <b>salary</b> to see the money left this month going down with each expense.', { ic: 'coins', act: 'base' })
+    : `<div class="card summary sobra">
+        <div class="head"><span>Left this month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
+        <div class="big ${sm.sobra < 0 ? 'bad' : ''}">${money(sm.sobra)}</div>
+        <div class="stackbar" aria-hidden="true"><i class="c-var" style="width:${Math.min(100, (sm.gastos / sm.salario) * 100).toFixed(1)}%"></i><i class="c-fixo" style="width:${Math.max(0, Math.min(100 - (sm.gastos / sm.salario) * 100, (sm.aVir / sm.salario) * 100)).toFixed(1)}%"></i></div>
+        <div class="row between small ink2" style="margin-top:8px"><span>${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} bills to come` : ''}</span><span>of ${money(sm.salario)}</span></div>
+        ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
+        ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
+        ${sm.recebido ? '' : '<button class="link" data-act="recebi">Salary arrived? Tap to record it</button>'}
+      </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
   const fr = C.faturasResumo(ix, hoje, 1);
@@ -191,6 +202,7 @@ export function inicio(ctx) {
       ${[['mes', 'This month'], ['ant', 'Last month'], ['ano', 'This year']].map(([k, l]) => `<button class="${p === k ? 'on' : ''}" data-act="periodo" data-v="${k}">${l}</button>`).join('')}
     </div>
     <div class="stack">
+      ${sobraCard}
       ${avisos.join('')}
       ${diagCard}
       <div class="card spend">
@@ -539,8 +551,8 @@ export function diagnosticoScreen(ctx) {
         <div class="card-title"><h3>Assinaturas</h3><button class="link" data-act="novaassinatura">${icon('plus')} Nova</button></div>
         <div class="row between" style="margin-bottom:6px"><span class="mid">${money(a.totalMensal)}<span class="small muted"> /mês</span></span><span class="small ink2">${money(a.totalAnual)} por ano</span></div>
         ${a.registradas.map(x => `<button class="item" data-act="editfixo" data-id="${x.fixo.id}"><div class="icirc sm ic-c3">${icon('repeat')}</div><div class="grow"><div class="t">${esc(x.fixo.nome)}</div><div class="s">${x.fixo.anual ? 'anual' : `todo dia ${x.fixo.diaVenc || '?'}`}</div></div><div class="amt">${money(x.mensal)}</div></button>`).join('')}
-        ${a.detectadas.length ? `<div class="small muted" style="margin-top:10px">Parecem assinaturas (mesmo valor, todo mês):</div>${a.detectadas.map(x => `<div class="item"><div class="icirc sm ic-c2">${icon('search')}</div><div class="grow"><div class="t">${esc(x.nome)} · ${money(x.valor)}</div><div class="s">${x.meses} meses · ${esc(fmtMoney(x.anual, { short: true }))}/ano</div></div>
-          <button class="btn small outline" data-act="virarassinatura" data-nome="${esc(x.nome)}" data-valor="${x.valor}" data-dia="${x.dia}">É assinatura</button></div>`).join('')}` : ''}
+        ${a.detectadas.length ? `<div class="small muted" style="margin-top:10px">Parecem assinaturas (mesmo valor, todo mês):</div>${a.detectadas.map(x => `<div class="item"><div class="icirc sm ic-c2">${icon('search')}</div><div class="grow"><div class="t">${esc(x.nome)} · ${money(x.valor)}</div><div class="s">${x.cobranca ? `cobrança do cartão${x.parcela ? ` · parcela ${x.parcela}` : ''}` : `${x.meses} meses`} · ${esc(fmtMoney(x.anual, { short: true }))}/ano${x.cobranca ? ' · dá para cancelar no app do banco' : ''}</div></div>
+          ${x.cobranca ? '' : `<button class="btn small outline" data-act="virarassinatura" data-nome="${esc(x.nome)}" data-valor="${x.valor}" data-dia="${x.dia}">É assinatura</button>`}</div>`).join('')}` : ''}
         ${!a.registradas.length && !a.detectadas.length ? '<div class="small muted">Nenhuma assinatura ainda.</div>' : ''}
       </div>
 
@@ -567,6 +579,17 @@ export function diagnosticoScreen(ctx) {
         <p class="hint" style="margin:8px 0 0">Entrou: salário e freelas. Saiu: todos os gastos, fixos e parcelas. O mês atual vai até hoje.</p>
       </div>
 
+      ${(() => {
+        const comItens = (ix.lanc || []).filter(l => Array.isArray(l.itens) && !l.pendente && l.data >= de && l.data <= ate);
+        if (!comItens.length) return '';
+        const m = porTipo(comItens);
+        const tot = [...m.values()].reduce((a, v) => a + v, 0);
+        return `<div class="card">
+          <div class="card-title"><h3>No supermercado, por tipo</h3><span class="tag">${comItens.length} ${comItens.length === 1 ? 'nota' : 'notas'}</span></div>
+          ${[...m.entries()].sort((a, b) => b[1] - a[1]).map(([t, v], i) => `<div class="catrow" style="cursor:default"><span></span><div class="name"><span>${esc(t)}</span></div><div class="val">${money(v)} <span class="muted">${pct(tot ? Math.round((v * TOTAL_BPS) / tot) : 0)}</span></div><div class="bar"><i style="width:${tot ? ((v / tot) * 100).toFixed(1) : 0}%;background:${PALETA[i % PALETA.length]}"></i></div></div>`).join('')}
+          <p class="hint" style="margin:8px 0 0">Das compras com a nota lida pelo QR code.</p>
+        </div>`;
+      })()}
       <div class="card">
         <div class="card-title"><h3>Por categoria</h3></div>
         <div class="list">${[...C.porGrupo(r.porCat, cm).entries()].sort((x, y) => y[1] - x[1]).map(([catId, v], i) => {
@@ -664,6 +687,7 @@ export function mais() {
         ${it('#/orcamento', 'chart', 'Orçamento', 'Depois do diagnóstico')}
         ${it('#/metas', 'heart', 'Metas', 'Viagem, reserva, apartamento...')}
         ${it('#/pendentes', 'inbox', 'Pendentes', pend ? `${pend} para classificar` : 'Nada pendente')}
+        <button class="item" data-act="nota"><div class="icirc sm">${icon('cart')}</div><div class="grow"><div class="t">Nota do mercado</div><div class="s">QR code do cupom: itens separados por tipo</div></div>${icon('right', 'chev')}</button>
       </div></div>
       <div class="card tight"><div class="list">
         ${it('#/renda', 'coins', 'Salário e freelas', 'Recebi, salário e regra do freela')}

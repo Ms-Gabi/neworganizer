@@ -75,7 +75,13 @@ test('categories: my past choice first, then a rule', () => {
   assert.equal(sugerirCategoria('IFOOD *IFOOD', new Map(), cats).catId, 'd');
   assert.equal(sugerirCategoria('Uber Trip', new Map(), cats).catId, 't');
   assert.equal(sugerirCategoria('Uber Trip', new Map([['uber trip', 'r']]), cats).catId, 'r');
-  assert.deepEqual(sugerirCategoria('IOF compra', new Map(), cats), { catId: null, por: 'regra', nome: 'Juros e tarifas' });
+  assert.deepEqual(sugerirCategoria('IOF compra', new Map(), cats), { catId: null, por: null }, 'no guess when the category is not there');
+  const mais = [...cats, { id: 'j', nome: 'Juros e IOF' }, { id: 's', nome: 'Seguros do cartão' }, { id: 'a', nome: 'Anuidade' }, { id: 'l', nome: 'Lentes de contato' }, { id: 'r', nome: 'Ração e petiscos' }];
+  assert.equal(sugerirCategoria('IOF compra internacional', new Map(), mais).catId, 'j');
+  assert.equal(sugerirCategoria('Seguro Cartão Protegido', new Map(), mais).catId, 's');
+  assert.equal(sugerirCategoria('Anuidade diferenciada 3/12', new Map(), mais).catId, 'a');
+  assert.equal(sugerirCategoria('Solotica lentes', new Map(), mais).catId, 'l');
+  assert.equal(sugerirCategoria('PETZ Barra', new Map(), mais).catId, 'r');
   assert.equal(sugerirCategoria('Loja qualquer', new Map(), cats).catId, null);
   assert.equal(sugerirCategoria('Posto Shell', new Map(), cats).catId, 'c');
   assert.equal(sugerirCategoria('Riocard recarga', new Map(), cats).catId, 'p');

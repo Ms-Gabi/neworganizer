@@ -29,7 +29,7 @@ function fakeSheets() {
   return { abas, ss };
 }
 
-export function loadScript(segredo, { captura = '', emails = [] } = {}) {
+export function loadScript(segredo, { captura = '', emails = [], paginas = {} } = {}) {
   const { abas, ss } = fakeSheets();
   const src = readFileSync(new URL('../../apps-script/Codigo.gs', import.meta.url), 'utf8').replace('__SEGREDO__', segredo).replace('__CAPTURA__', captura);
   let uuid = 0;
@@ -51,6 +51,13 @@ export function loadScript(segredo, { captura = '', emails = [] } = {}) {
       search: (q) => { gmail.busca = q; return threads.filter(t => !t.labels.includes('gf-lido')); },
       getUserLabelByName: (n) => gmail.labels.get(n) || null,
       createLabel: (n) => { const l = { name: n }; gmail.labels.set(n, l); return l; },
+    },
+    UrlFetchApp: {
+      fetch: (u) => {
+        gmail.buscas = (gmail.buscas || []).concat(u);
+        const html = paginas[u];
+        return { getResponseCode: () => (html == null ? 404 : 200), getContentText: () => html || '' };
+      },
     },
     ScriptApp: {
       getProjectTriggers: () => gmail.triggers,
