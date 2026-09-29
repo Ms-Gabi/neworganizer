@@ -589,7 +589,8 @@ export function sobraDoMes(ix, mes, hoje) {
   const total = gastos + aVir;
   const usado = total + guardado;
   return {
-    salario, recebido: rendas.base > 0, gastos, aVir, total, guardado, sobra: salario - usado,
+    // what I have now (came in − went out), and what is left once the bills still to come are paid
+    salario, recebido: rendas.base > 0, gastos, aVir, total, guardado, tenho: salario - gastos - guardado, sobra: salario - usado,
     faturasPagas, faturasAPagar, noCartao,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
