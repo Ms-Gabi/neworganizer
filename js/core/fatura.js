@@ -10,7 +10,7 @@
 
 import { dateIn, addMonths, dayOf, monthOf, daysBetween } from './dates.js';
 
-export const VERSAO_LEITOR = '1';
+export const VERSAO_LEITOR = '2';
 
 const MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -23,7 +23,20 @@ const VALOR_FIM = /(-\s*)?(?:R\$\s*)?(-\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})(\s*-)?\s
 const VALOR = /\d{1,3}(?:\.\d{3})*,\d{2}/;
 const PARCELA = /(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*$/i;
 
-const TOTAL = /(total\s+(da\s+)?fatura|total\s+a\s+pagar|valor\s+total|total\s+desta\s+fatura|saldo\s+total)/i;
+const TOTAL = /(total\s+(da\s+)?fatura|total\s+a\s+pagar|valor\s+total|total\s+desta\s+fatura|saldo\s+total|valor\s+do\s+documento|lancamentos\s+atuais)/i;
+// which "total" line is this bill's total: lower is better; the previous
+// bill's total, the minimum payment and installment offers never are
+const TOTAL_RANK = [
+  [/total\s+desta\s+fatura|valor\s+do\s+documento|lancamentos\s+atuais/, 0],
+  [/total\s+(da\s+)?fatura|total\s+a\s+pagar/, 1],
+  [/valor\s+total|saldo\s+total/, 2],
+];
+const NAO_TOTAL = /anterior|minimo|parcelamento|financiad|solicitado|limite|parcelad/;
+// sections that list installments of the NEXT bills: not purchases of this one
+const SECAO_FUTURA = /(proxim[ao]s?\s+faturas?|lancamentos\s+futuros|parcelas?\s+(futuras|a\s+vencer)|demais\s+faturas|compras\s+parceladas\s*-?\s*proxim)/;
+const SECAO_ATUAL = /(lancamentos\s*:|lancamentos\s+(nacionais|internacionais|no\s+cartao)|compras\s+e\s+saques|produtos\s+e\s+servicos|transacoes\s+(nacionais|internacionais))/;
+// charges printed without a date (international IOF)
+const TARIFA_SEM_DATA = /(repasse\s+de\s+iof|iof\s+(sobre|de)\s+(compras?|transac))/;
 const VENC = /venc(imento|e)?[^\d]{0,20}(\d{1,2})\s*[/.\- ]\s*(\d{1,2}|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*[/.\- ]?\s*(\d{4}|\d{2})?/i;
 const PAGAMENTO = /(pagamento|pgto|pag\s+(de\s+)?fatura|pagto)/i;
 const ESTORNO = /(estorno|reembolso|credito\s+de|cashback|devolucao)/i;
@@ -62,7 +75,9 @@ function lerData(m, ref) {
 // date that starts a new "date ... value" block.
 export function separarLinhas(linhas) {
   const out = [];
-  for (const l of linhas) {
+  // a wide gap right after an amount, then text: two columns on one line
+  const colunas = linhas.flatMap(l => String(l).split(/(?<=\d,\d{2}(?:\s?-)?)\s{3,}(?=[A-Za-zÀ-ú])/));
+  for (const l of colunas) {
     const t = l.replace(/\s+/g, ' ').trim();
     if (!t) continue;
     const cortes = [0];
@@ -88,8 +103,17 @@ export function lerFatura(linhas, { ref } = {}) {
   const pagamentos = [];
   const naoEntendidas = [];
   const estilos = new Set();
+  const futuras = [];
+  let totalRank = 99;
+  let futuro = false;
+  let ultimaData = null;
   for (const linha of separarLinhas(linhas)) {
     const s = sem(linha);
+    // section headings (no amount on the line)
+    if (!VALOR.test(linha)) {
+      if (SECAO_FUTURA.test(s)) futuro = true;
+      else if (SECAO_ATUAL.test(s)) futuro = false;
+    }
     if (!vencimento) {
       const v = s.match(VENC);
       if (v) {
@@ -101,7 +125,17 @@ export function lerFatura(linhas, { ref } = {}) {
     if (!temValor) continue;
     const d = linha.match(DATA);
     if (!d) {
-      if (TOTAL.test(s) && total == null) { const all = linha.match(new RegExp(VALOR.source, 'g')); total = centavos(all[all.length - 1]); continue; }
+      if (TOTAL.test(s) && !NAO_TOTAL.test(s)) {
+        const rank = (TOTAL_RANK.find(([re]) => re.test(s)) || [null, 3])[1];
+        const all = linha.match(new RegExp(VALOR.source, 'g'));
+        if (rank < totalRank) { total = centavos(all[all.length - 1]); totalRank = rank; }
+        continue;
+      }
+      if (TARIFA_SEM_DATA.test(s) && !futuro) {
+        const all = linha.match(new RegExp(VALOR.source, 'g'));
+        itens.push({ data: ultimaData || (ref ? `${ref}-01` : null), desc: 'Repasse de IOF', valor: centavos(all[all.length - 1]), parcela: null, semData: true });
+        continue;
+      }
       if (!IGNORAR.test(s) && !PAGAMENTO.test(s)) naoEntendidas.push(linha);
       continue;
     }
@@ -124,13 +158,17 @@ export function lerFatura(linhas, { ref } = {}) {
     const sd = sem(desc);
     if (PAGAMENTO.test(sd) && !ESTORNO.test(sd)) { pagamentos.push({ data, valor, desc }); continue; }
     if (IGNORAR.test(sd) && !/juros|iof|anuidade|multa/.test(sd)) { naoEntendidas.push(linha); continue; }
-    itens.push({ data, desc: desc.slice(0, 60), valor: negativo || ESTORNO.test(sd) ? -valor : valor, parcela });
+    const item = { data, desc: desc.slice(0, 60), valor: negativo || ESTORNO.test(sd) ? -valor : valor, parcela };
+    if (futuro) { futuras.push(item); continue; }
+    ultimaData = data;
+    itens.push(item);
     estilos.add(/^\d+$/.test(d[2]) ? (d[3] ? 'dd/mm/aaaa' : 'dd/mm') : 'dd mês');
   }
   const soma = itens.reduce((a, x) => a + x.valor, 0);
   // `banco` stays inside the app (never in the report); the date style is
   // enough to debug a layout
-  return { banco, estilos: [...estilos], vencimento, total, itens, pagamentos, naoEntendidas, soma, diferenca: total != null ? total - soma : null };
+  for (const i of itens) if (!i.data) i.data = ultimaData;
+  return { banco, estilos: [...estilos], vencimento, total, itens, futuras, pagamentos, naoEntendidas, soma, diferenca: total != null ? total - soma : null };
 }
 
 // ---------------------------------------------------------------- categories

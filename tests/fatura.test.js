@@ -90,3 +90,44 @@ test('installment 3 of 10 on a bill: the plan started 2 bills before', () => {
   assert.equal(jaLancado({ valor: 2390, data: '2026-09-02' }, [{ valor: 2390, data: '2026-09-04' }]), true);
   assert.equal(jaLancado({ valor: 2390, data: '2026-09-02' }, [{ valor: 2390, data: '2026-09-09' }]), false);
 });
+
+test('bill with a summary, international purchases and a list of next bills (Itaú-like layout)', () => {
+  const r = lerFatura([
+    'Resumo da fatura',
+    'Total da fatura anterior 4.699,24',
+    'Pagamento efetuado em 02/09 -4.699,24',
+    'Lançamentos atuais 4.662,68',
+    'Próximas faturas 1.927,08',
+    'Vencimento 02/10/2026',
+    'Valor do Documento R$ 4.662,68',
+    'Pagamento mínimo R$ 487,92',
+    'Parcelamento de fatura R$ 446,58 + 11x R$744,56',
+    'Lançamentos: compras e saques',
+    'DATA ESTABELECIMENTO VALOR EM R$      Juros do rotativo 15,10 % 0,00',
+    '28/08 FARMACIA X 45,90      Multa por atraso 2,00 % 0,00',
+    '05/09 NOTEBOOK LOJA 03/10 380,00',
+    '10/09 SUPERMERCADO Y 4.000,00',
+    'Lançamentos internacionais',
+    '12/09 AMAZON US 116,81',
+    '110,00 BRL 21,20',
+    'Dólar de Conversão R$ 5,51',
+    'Repasse de IOF em R$ 8,51',
+    'Lançamentos no cartão 4.662,68',
+    'Compras parceladas - próximas faturas',
+    '05/09 NOTEBOOK LOJA 04/10 380,00',
+    '05/09 NOTEBOOK LOJA 05/10 380,00',
+    '20/08 CELULAR 02/12 1.167,08',
+    'Limites de crédito',
+    'Limite total R$ 21.370,00',
+  ], { ref: '2026-10' });
+  assert.equal(r.total, 466268, 'this bill, not the previous one');
+  assert.deepEqual(r.itens.map(i => [i.data, i.desc, i.valor]), [
+    ['2026-08-28', 'FARMACIA X', 4590],
+    ['2026-09-05', 'NOTEBOOK LOJA', 38000],
+    ['2026-09-10', 'SUPERMERCADO Y', 400000],
+    ['2026-09-12', 'AMAZON US', 11681],
+    ['2026-09-12', 'Repasse de IOF', 851],
+  ]);
+  assert.equal(r.futuras.length, 3, 'next bills listed apart, never as purchases');
+  assert.equal(r.diferenca, 466268 - (4590 + 38000 + 400000 + 11681 + 851));
+});

@@ -107,6 +107,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
     `Fatura escolhida: vence ${fmtDate(vence)} (fecha ${fmtDate(fecha)})`,
     `Vencimento lido no PDF: ${r.vencimento ? fmtDate(r.vencimento) : 'não encontrado'}`,
     `Compras encontradas: ${r.itens.length} (parceladas: ${r.itens.filter(i => i.parcela).length}, estornos: ${r.itens.filter(i => i.valor < 0).length})`,
+    `Parcelas de próximas faturas (separadas, não contam): ${r.futuras.length}${r.futuras.length ? ` · ${fmtMoney(r.futuras.reduce((a, x) => a + x.valor, 0))}` : ''}`,
     `Pagamentos ignorados: ${r.pagamentos.length}`,
     `Já lançadas antes: ${rows.filter(x => x.dup).length}`,
     `Sem categoria sugerida: ${rows.filter(x => !x.catId && !x.novaCat).length}`,
@@ -114,6 +115,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
     `Datas fora do ciclo, colocadas no fechamento: ${ajustadas}`,
     `Linhas com valor que não entendi: ${r.naoEntendidas.length}`,
     ...r.naoEntendidas.slice(0, 25).map(l => `  · ${F.semBanco(F.mascarar(l))}`),
+    ...(r.diferenca ? ['Compras lidas (data · parcela · valor):', ...r.itens.map(i => `  · ${fmtDateShort(i.data)}${i.parcela ? ` · ${i.parcela.i}/${i.parcela.n}` : ''} · ${fmtMoney(i.valor)}`)] : []),
     ...(r.itens.length ? [] : ['Primeiras linhas do PDF com valor:', ...linhas.filter(l => /\d,\d{2}/.test(l)).slice(0, 25).map(l => `  · ${F.semBanco(F.mascarar(l))}`)]),
   ].join('\n');
 
