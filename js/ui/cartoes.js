@@ -435,7 +435,15 @@ export function planilhaPassos(s) {
   return `<div class="card stack" id="pl">
     ${conectada ? `<div class="row"><span class="tag good">${icon('check')} conectada</span><span class="small ink2">${s.ultimaSync ? `última cópia ${esc(fmtDate(s.ultimaSync.slice(0, 10)))} ${esc(new Date(s.ultimaSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}` : 'ainda sem cópia'}</span></div>
       ${s.syncErro ? `<div class="small bad">${esc(s.syncErro)}</div>` : ''}
-      <div class="btns"><button class="btn outline small" data-act="sincronizar">${icon('refresh')} Copiar agora</button><button class="btn ghost small" data-act="desconectar">Desconectar</button></div>` : `
+      <div class="btns"><button class="btn outline small" data-act="sincronizar">${icon('refresh')} Copiar agora</button><button class="btn ghost small" data-act="desconectar">Desconectar</button></div>
+      <details class="guia"><summary>${icon('refresh')} Atualizar o script da planilha</summary>
+        <ol class="small ink2">
+          <li>Toque em <b>Copiar código do Apps Script</b> abaixo.</li>
+          <li>Na planilha: <b>Extensões → Apps Script</b>. Apague tudo, cole e salve. O código tem cerca de 300 linhas e termina em <code>'Não consegui abrir o site da nota.'</code>.</li>
+          <li><b>Implantar → Gerenciar implantações</b> → lápis → Versão: <b>Nova versão</b> → <b>Implantar</b>. O link continua o mesmo.</li>
+        </ol>
+        <button class="btn outline small" data-act="copiarcodigo">${icon('download')} Copiar código do Apps Script</button>
+      </details>` : `
       <ol class="small ink2" style="margin:0;padding-left:18px;line-height:1.6">
         <li>No computador, crie uma planilha nova no Google Sheets.</li>
         <li>Menu <b>Extensões → Apps Script</b>. Apague o que tiver e cole o código (botão abaixo).</li>
