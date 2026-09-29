@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.8.4';
+const VERSION = '0.8.5';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -292,7 +292,11 @@ function applyTheme() {
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('sw.js').then((reg) => {
-    const ask = (w) => toast('Nova versão disponível', { action: 'Atualizar', ms: 15000, onAction: () => w.postMessage('skipWaiting') });
+    // Updates install on their own, unless I am in the middle of a form.
+    const ask = (w) => {
+      if (!document.querySelector('.sheet')) return w.postMessage('skipWaiting');
+      toast('Nova versão disponível', { action: 'Atualizar', ms: 15000, onAction: () => w.postMessage('skipWaiting') });
+    };
     if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
