@@ -583,3 +583,14 @@ test('salary day 28: the money month runs 28 to 27, named after the month it pay
     assert.equal(Dt.diaDoMes('2026-10', 5), '2026-10-05');
   } finally { Dt.setDiaCiclo(1); }
 });
+
+test('diárias paid at the end of the same month: one payment for this month', () => {
+  const casa = rec('cat', { nome: 'Moradia', grupo: 'fixo' });
+  const fax = rec('fixo', { nome: 'Faxineira', catId: casa.id, diasSemana: [3], valorVez: 20000, fim: true, diaVenc: 29 });
+  let i = C.fixosDoMes(C.index([casa, fax]), '2026-09').itens[0];
+  assert.deepEqual([i.ref, i.vezes, i.previsto, i.pago], ['2026-09', 5, 100000, false], 'September pays September');
+  i = C.fixosDoMes(C.index([casa, fax, lanc({ tipo: 'fixa', valor: 100000, data: '2026-09-29', catId: casa.id, fixoId: fax.id })]), '2026-09').itens[0];
+  assert.equal(i.pago, true);
+  const ap = C.aPagarDoMes(C.index([casa, fax]), '2026-09', '2026-09-29');
+  assert.deepEqual(ap.map(x => [x.valor, x.vence]), [[100000, '2026-09-29']]);
+});
