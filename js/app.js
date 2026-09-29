@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -136,6 +136,7 @@ const ACTIONS = {
   back: () => ctx.back(),
   go: (d) => ctx.go(d.to),
   add: () => F.quickAdd(ctx),
+  guardar: () => F.quickAdd(ctx, { tipo: 'invest' }),
   periodo: (d) => { state.periodo = d.v; render(); },
   mes: (d) => { state.mes = d.mes; render(); },
   filtro: (d) => { state.filtro = d.v; render(); },

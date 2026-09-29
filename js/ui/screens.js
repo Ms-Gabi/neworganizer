@@ -136,8 +136,8 @@ export function inicio(ctx) {
     : `<div class="card summary sobra">
         <div class="head"><span>Left this month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
         <div class="big ${sm.sobra < 0 ? 'bad' : ''}">${money(sm.sobra)}</div>
-        <div class="stackbar" aria-hidden="true"><i class="c-var" style="width:${Math.min(100, (sm.gastos / sm.salario) * 100).toFixed(1)}%"></i><i class="c-fixo" style="width:${Math.max(0, Math.min(100 - (sm.gastos / sm.salario) * 100, (sm.aVir / sm.salario) * 100)).toFixed(1)}%"></i></div>
-        <div class="row between small ink2" style="margin-top:8px"><span>${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} bills to come` : ''}</span><span>of ${money(sm.salario)}</span></div>
+        <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
+        <div class="row between small ink2" style="margin-top:8px"><span>${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} bills to come` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</span><span class="nowrap">of ${money(sm.salario)}</span></div>
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
         ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
@@ -206,8 +206,9 @@ export function inicio(ctx) {
       <div class="tiles3">
         <div class="t3 inc"><div class="l">Income</div><div class="n">${money(r.renda, { short: true })}</div></div>
         <div class="t3 exp"><div class="l">Expenses</div><div class="n">${money(r.total, { short: true })}</div></div>
-        <div class="t3 sav"><div class="l">Savings</div><div class="n ${r.sobrou < 0 ? 'bad' : ''}">${money(r.sobrou, { short: true })}</div></div>
+        <button class="t3 sav" data-act="guardar" style="border:0;text-align:left;font:inherit;color:inherit"><div class="l">Saved</div><div class="n">${money(r.guardado, { short: true })}</div></button>
       </div>
+      ${p === 'mes' && !r.guardado && sm.sobra > 0 && sm.salario > 0 ? notice(`Nothing saved yet this month. <b>Put some aside now?</b> Only what you move to savings or a goal counts as saved.`, { ic: 'sprout', kind: 'good', act: 'guardar' }) : ''}
       ${cobCard}
       ${fr.porCartao.length ? `<button class="card tight" data-act="go" data-to="#/cartoes" style="width:100%;text-align:left">
         <div class="row between"><b>Card bills piled up</b>${fr.atrasado ? '<span class="tag bad">overdue</span>' : icon('right', 'chev')}</div>
