@@ -11,7 +11,7 @@ import * as Lock from './lock.js';
 import * as B from './ui/bloqueio.js';
 import { importarSheet } from './ui/importar.js';
 import { notaSheet } from './ui/nota.js';
-import { thisMonth, today, fmtDate } from './core/dates.js';
+import { thisMonth, today, fmtDate, setDiaCiclo } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
 import { onAct } from './ui/dom.js';
@@ -19,11 +19,11 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.8.11';
+const VERSION = '0.9.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
-const state = { mes: thisMonth(), periodo: 'mes', filtro: 'todos', setup: 'intro' };
+const state = { mes: null, periodo: 'mes', filtro: 'todos', setup: 'intro' };
 
 const ctx = {
   state,
@@ -62,6 +62,7 @@ function parseHash() {
 let lastRoute = '';
 function render() {
   const s = D.settings();
+  setDiaCiclo(s.diaSalario || 1);
   document.body.classList.toggle('ocultar', !!s.ocultar);
   const route = parseHash();
   if (s.iniciado) state.setup = 'intro';
@@ -333,6 +334,7 @@ let pendingRender = false;
     view.innerHTML = '<div class="empty">Não consegui abrir os dados deste celular. Feche e abra o app de novo.</div>';
     return;
   }
+  setDiaCiclo(D.settings().diaSalario || 1);
   if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
   ctx.temFace = await Lock.temFaceId();
   if (D.settings().iniciado) await D.garantirGrupos();

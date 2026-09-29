@@ -6,7 +6,7 @@
 
 import * as D from './data.js';
 import * as C from './core/calc.js';
-import { today, monthOf, addMonths } from './core/dates.js';
+import { today, monthOf, mesDe, addMonths } from './core/dates.js';
 
 export const URL_OK = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 
@@ -108,7 +108,7 @@ const STATUS = { paga: 'Paga', atrasada: 'Atrasada', fechada: 'Fechada, a pagar'
 export function tabelas(ix, hoje) {
   const cm = C.catMap(ix);
   const nome = (id) => ix.byId.get(id)?.nome || '';
-  const mes0 = monthOf(hoje);
+  const mes0 = mesDe(hoje);
 
   const lanc = [];
   for (const l of (ix.lanc || []).filter(l => !l.pendente)) lanc.push([l.data, TIPO[l.tipo] || l.tipo, l.obs || '', C.nomeCat(cm, l.catId) || nome(l.metaId), l.valor, nome(l.pagto), '']);
@@ -126,8 +126,8 @@ export function tabelas(ix, hoje) {
 
   const proximos = C.proximosMeses(ix, mes0, 12).map((m, i) => [m.mes, m.base, m.fixos, m.parcelas, m.antigas, fr.porMes[i]?.total || 0, m.livre, m.pct]);
 
-  const meses = new Set((ix.lanc || []).filter(l => !l.pendente).map(l => monthOf(l.data)));
-  for (const r of ix.renda || []) meses.add(monthOf(r.data));
+  const meses = new Set((ix.lanc || []).filter(l => !l.pendente).map(l => mesDe(l.data)));
+  for (const r of ix.renda || []) meses.add(mesDe(r.data));
   const primeiro = [...meses].filter(m => m <= mes0).sort()[0];
   const resumo = [];
   if (primeiro) {

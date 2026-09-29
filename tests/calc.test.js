@@ -563,3 +563,23 @@ test('every-month categories count as recurring costs, once', () => {
   const r = C.resumoDoMes(ix, '2026-09', '2026-09-30');
   assert.deepEqual([r.fixo, r.variavel, r.total], [9900, 20000, 29900], 'counted once, as fixed');
 });
+
+test('salary day 28: the money month runs 28 to 27, named after the month it pays', async () => {
+  const Dt = await import('../js/core/dates.js');
+  Dt.setDiaCiclo(28);
+  try {
+    assert.equal(Dt.mesDe('2026-09-29'), '2026-10');
+    assert.equal(Dt.mesDe('2026-09-27'), '2026-09');
+    assert.deepEqual(C.periodoDoMes('2026-10'), { de: '2026-09-28', ate: '2026-10-27', fim: '2026-10-27' });
+    const recs = [rec('base', { mes: '2026-09', valor: 650000 }),
+      rec('renda', { tipo: 'base', valor: 650000, data: '2026-09-28' }),
+      lanc({ tipo: 'gasto', valor: 5000, data: '2026-09-29', catId: null, obs: 'Padaria' }),
+      lanc({ tipo: 'gasto', valor: 7000, data: '2026-09-20', catId: null, obs: 'Antes' })];
+    const ix = C.index(recs);
+    const s = C.sobraDoMes(ix, '2026-10', '2026-09-29');
+    assert.deepEqual([s.recebido, s.gastos], [true, 5000], 'October has its salary and only what came after the 28th');
+    assert.equal(C.rendasDoMes(ix, '2026-09').base, 0);
+    assert.equal(Dt.diaDoMes('2026-10', 30), '2026-09-30');
+    assert.equal(Dt.diaDoMes('2026-10', 5), '2026-10-05');
+  } finally { Dt.setDiaCiclo(1); }
+});

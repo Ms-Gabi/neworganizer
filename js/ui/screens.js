@@ -5,7 +5,7 @@
 import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import { fmtMoney, fmtPct, parseMoney, fmtMoneyPlain, TOTAL_BPS } from '../core/money.js';
-import { today, thisMonth, monthOf, addMonths, addDays, fmtDate, fmtDateShort, fmtMonth, fmtMonthShort, monthLabel, daysBetween, dateIn } from '../core/dates.js';
+import { today, thisMonth, mesDe, diaDoMes, monthOf, addMonths, addDays, fmtDate, fmtDateShort, fmtMonth, fmtMonthShort, monthLabel, daysBetween, dateIn } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { barChart } from './chart.js';
@@ -86,7 +86,7 @@ export async function restoreFromFile(e, ctx, first = false) {
 // ================================================================ Home (English)
 
 function periodoHome(p, hoje) {
-  const mes = monthOf(hoje);
+  const mes = mesDe(hoje);
   if (p === 'ant') {
     const m = addMonths(mes, -1);
     const r = C.periodoDoMes(m, hoje);
@@ -106,7 +106,7 @@ function periodoHome(p, hoje) {
 export function inicio(ctx) {
   const ix = D.ix();
   const hoje = today();
-  const mes = monthOf(hoje);
+  const mes = mesDe(hoje);
   const p = ctx.state.periodo || 'mes';
   const per = periodoHome(p, hoje);
   const r = C.resumoEntre(ix, per.de, per.ate);
@@ -329,7 +329,7 @@ export function lancamentos(ctx) {
     items.push(...C.gastosEntre(ix, de, fim).filter(i => !i.reembolso).map(i => ({ ...i, sinal: -1 })));
   }
   if (f === 'todos' || f === 'entradas') {
-    items.push(...(ix.renda || []).filter(r => monthOf(r.data) === mes).map(r => ({ id: r.id, _k: 'renda', valor: r.valor, data: r.data, obs: r.obs, tipo: r.tipo, sinal: 1 })));
+    items.push(...(ix.renda || []).filter(r => mesDe(r.data) === mes).map(r => ({ id: r.id, _k: 'renda', valor: r.valor, data: r.data, obs: r.obs, tipo: r.tipo, sinal: 1 })));
   }
   if (f === 'todos' || f === 'guardado') {
     items.push(...C.lancsDoMes(ix, mes).filter(l => l.tipo === 'invest' || l.tipo === 'aporte').map(l => ({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, obs: l.obs, metaId: l.metaId, tipo: l.tipo, voluntario: l.voluntario, sinal: 0 })));
@@ -476,7 +476,7 @@ export function pendentesScreen() {
 // Short, specific observations from the numbers (pt-BR).
 export function insights(ix, hoje = today()) {
   const out = [];
-  const mes = monthOf(hoje);
+  const mes = mesDe(hoje);
   const cm = C.catMap(ix);
   const nomeG = (g) => g.rotulo || cm.get(g.catId)?.nome || 'Pequenos gastos';
   const { de } = C.periodoDoMes(mes);
@@ -566,7 +566,7 @@ export function metaScreen(ctx, id) {
 export function diagnosticoScreen(ctx) {
   const ix = D.ix();
   const hoje = today();
-  const mes = monthOf(hoje);
+  const mes = mesDe(hoje);
   const cm = C.catMap(ix);
   const d = diagPeriodo(hoje);
   const aba = ctx.state.diagAba || (d && !d.concluido ? 'diag' : 'mes');
@@ -857,7 +857,7 @@ export function fixosScreen(ctx) {
           const st = i.anual && !i.venceEsteMes
             ? '<span class="tag">anual</span>'
             : diaria ? `<span class="tag ${i.pago ? 'good' : ''}">${i.pago ? icon('check') + ' ' : ''}${i.pagas}/${i.vezes}</span>`
-            : i.pago ? `<span class="tag good">${icon('check')} pago</span>` : `<span class="tag ${daysBetween(hoje, dateIn(mes, i.fixo.diaVenc || 1)) < 0 && mes <= thisMonth() ? 'bad' : ''}">dia ${i.fixo.diaVenc || '?'}</span>`;
+            : i.pago ? `<span class="tag good">${icon('check')} pago</span>` : `<span class="tag ${daysBetween(hoje, diaDoMes(mes, i.fixo.diaVenc || 1)) < 0 && mes <= thisMonth() ? 'bad' : ''}">dia ${i.fixo.diaVenc || '?'}</span>`;
           const sub = i.depois
             ? `${i.pago && i.real != null ? `veio ${esc(fmtMoney(i.real))} · ` : ''}por ${esc(fmtMonthShort(i.ref))}: ${i.vezes} × ${esc(fmtMoney(i.fixo.valorVez))} = ${esc(fmtMoney(i.previsto))}`
             : diaria
@@ -872,6 +872,7 @@ export function fixosScreen(ctx) {
               <div class="s">${sub}</div>
             </button>
             ${st}
+            <button class="icon-btn" data-act="editfixo" data-id="${i.fixo.id}" aria-label="Editar ${esc(i.fixo.nome)}">${icon('edit')}</button>
           </div>`;
         }).join('')}${fx.avulsos.map(l => `<button class="item" data-act="edit" data-id="${l.id}"><div class="icirc sm">${icon('receipt')}</div><div class="grow"><div class="t">${esc(l.obs || D.get(l.catId)?.nome || 'Conta')}</div><div class="s">avulsa · ${esc(fmtDate(l.data))}</div></div><div class="amt">${money(l.valor)}</div></button>`).join('')}</div>` : '<div class="small muted">Nenhuma conta fixa ainda.</div>'}
         <div class="row between small ink2" style="margin-top:10px"><span>Total do mês</span><span>${money(fx.mensal)}${fx.provisao ? ` + provisão ${money(fx.provisao)}` : ''}</span></div>

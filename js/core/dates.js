@@ -12,8 +12,24 @@ export function monthOf(date) {
   return String(date).slice(0, 7);
 }
 
+// Salary cycle: with a salary day (the 28th, say), a money month runs from
+// the 28th to the 27th and is named after the month it pays for: the salary
+// of 28/09 is October's. Day 1 (the default) is the calendar month.
+let diaCiclo = 1;
+export function setDiaCiclo(n) { diaCiclo = Number.isInteger(n) && n >= 2 && n <= 28 ? n : 1; }
+export const getDiaCiclo = () => diaCiclo;
+
+// The money month a date belongs to.
+export function mesDe(date) {
+  const m = monthOf(date);
+  return diaCiclo > 1 && Number(String(date).slice(8, 10)) >= diaCiclo ? addMonths(m, 1) : m;
+}
+
+// A day of a money month as a date (the 30th of October's cycle is 30/09).
+export const diaDoMes = (mes, dia) => dateIn(diaCiclo > 1 && dia >= diaCiclo ? addMonths(mes, -1) : mes, dia);
+
 export function thisMonth(now = new Date()) {
-  return monthOf(today(now));
+  return mesDe(today(now));
 }
 
 export function addMonths(month, n) {
