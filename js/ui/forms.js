@@ -59,6 +59,20 @@ function lembrancas(ix) {
 
 const pagtoIc = (p) => (p.tipo === 'credito' || p.tipo === 'debito' ? 'card' : p.tipo === 'pix' ? 'bolt' : 'coins');
 
+// Changing a category: every option under its group, easier to find than a long row.
+function catSelect(ix, opts, catId) {
+  const cm = C.catMap(ix);
+  const grupos = new Map();
+  for (const o of opts) {
+    const c = cm.get(o.id);
+    const g = cm.get(c?.pai)?.nome || (c?.grupo === 'fixo' ? 'Contas fixas' : 'Outras');
+    if (!grupos.has(g)) grupos.set(g, []);
+    grupos.get(g).push(o);
+  }
+  const ordem = [...grupos.keys()].sort((a, b) => (a === 'Outras') - (b === 'Outras') || (a === 'Contas fixas') - (b === 'Contas fixas') || a.localeCompare(b, 'pt-BR'));
+  return `<select class="input" id="qa-cat"><option value="" ${catId ? '' : 'selected'}>Escolha...</option>${ordem.map(g => `<optgroup label="${esc(g)}">${grupos.get(g).map(o => `<option value="${o.id}" ${o.id === catId ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+
 // ---------------------------------------------------------------- quick add / edit
 
 export function quickAdd(ctx, preset = {}) {
@@ -132,7 +146,7 @@ export function quickAdd(ctx, preset = {}) {
       ${isParc || editing?.pendente || contaFixa ? '' : `<div class="chips">${chips(TIPOS.filter(t => t.id !== 'fixa'), st.tipo, 'tipo')}</div>`}
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
       ${st.tipo === 'fixa' ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
-      ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
+      ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span>${editing ? catSelect(ix, opts, st.catId) : `<div class="chips scroll">${chips(opts, st.catId, 'cat')}</div>`}</div>` : ''}
       ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
       <div class="field"><span class="lbl">Data</span>
         <div class="row">
@@ -187,6 +201,7 @@ export function quickAdd(ctx, preset = {}) {
     render();
   });
   sheet.addEventListener('change', (e) => {
+    if (e.target.id === 'qa-cat') { st.catId = e.target.value || null; st.auto = false; }
     if (e.target.id === 'qa-data' && e.target.value) { st.data = e.target.value; render(); }
     if (e.target.id === 'qa-parc') { st.parcelado = e.target.checked; render(); }
     if (e.target.id === 'qa-n') { st.n = Math.min(48, Math.max(2, parseInt(e.target.value, 10) || 2)); render(); }
