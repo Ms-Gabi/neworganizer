@@ -268,9 +268,7 @@ export function pagarFixo(ctx, fixo, mes) {
   if (C.porDiaria(fixo) && mes !== thisMonth()) {
     // another month: the next diária not paid yet
     const pagas = (C.fixosDoMes(D.ix(), mes).itens.find(i => i.fixo.id === fixo.id)?.pagas) || 0;
-    const [y, m] = mes.split('-').map(Number);
-    const datas = [];
-    for (let d = 1; d <= 31; d++) { const dt = new Date(Date.UTC(y, m - 1, d)); if (dt.getUTCMonth() === m - 1 && fixo.diasSemana.includes(dt.getUTCDay())) datas.push(dateIn(mes, d)); }
+    const datas = C.datasDaDiaria(fixo, mes);
     data = datas[Math.min(pagas, datas.length - 1)] || data;
   }
   quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: C.porDiaria(fixo) ? fixo.valorVez : fixo.valorPrevisto || 0, obs: fixo.nome, data });
@@ -498,7 +496,7 @@ export function metaForm(ctx, editing = null) {
 // ---------------------------------------------------------------- fixed cost / subscription
 
 export function fixoForm(ctx, editing = null, preset = {}) {
-  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)) };
+  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)), cada: editing?.cada || 1 };
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${editing ? 'Editar conta fixa' : st.assinatura ? 'Nova assinatura' : 'Nova conta fixa'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form class="stack" id="ff">
@@ -507,6 +505,8 @@ export function fixoForm(ctx, editing = null, preset = {}) {
       <label class="switch"><span>Por diária?<br><span class="hint">Faxineira, cozinheira: paga a cada vez, em dias da semana</span></span><input type="checkbox" id="ff-diaria" ${st.diaria ? 'checked' : ''}></label>
       <div id="ff-dr" class="stack-sm" ${st.diaria ? '' : 'hidden'}>
         <div class="field"><span class="lbl">Em quais dias</span><div class="chips" id="ff-dias"></div></div>
+        <div class="field"><span class="lbl">Com que frequência</span><div class="chips" id="ff-cada"></div></div>
+        <div class="field" id="ff-pw" ${st.cada === 2 ? '' : 'hidden'}><label for="ff-prim">Uma data em que ela vem</label><input class="input" type="date" id="ff-prim" value="${editing?.primeira || ''}"><span class="hint">Pode ser a última ou a próxima vez. Daí o app conta semana sim, semana não.</span></div>
         <div class="field"><label for="ff-vez">Valor por diária</label>${moneyInput('ff-vez', editing?.valorVez ?? null, { big: false })}</div>
         <div class="small ink2" id="ff-prev"></div>
       </div>
@@ -533,13 +533,24 @@ export function fixoForm(ctx, editing = null, preset = {}) {
   const renderDias = () => {
     $('#ff-dias', sheet).innerHTML = DIAS.map((d, k) => `<button type="button" class="chip ${st.dias.has(k) ? 'on' : ''}" data-dow="${k}">${d}</button>`).join('');
     const vez = parseMoney($('#ff-vez', sheet).value) || 0;
+    $('#ff-cada', sheet).innerHTML = chips([{ id: '1', nome: 'Toda semana' }, { id: '2', nome: 'Semana sim, semana não' }], String(st.cada), 'cada');
+    $('#ff-pw', sheet).hidden = st.cada !== 2;
     const dias = [...st.dias].sort();
     if (!dias.length) { $('#ff-prev', sheet).textContent = 'Escolha pelo menos um dia.'; return; }
-    const linha = (m) => { const n = C.vezesNoMes(m, dias); return `${fmtMonthShort(m)}: ${n} ${dias.length === 1 ? DIAS_PL[dias[0]] : 'diárias'}${vez ? ` = ${fmtMoney(n * vez)}` : ''}`; };
-    $('#ff-prev', sheet).textContent = [thisMonth(), addMonths(thisMonth(), 1), addMonths(thisMonth(), 2)].map(linha).join(' · ');
+    const prim = $('#ff-prim', sheet);
+    if (st.cada === 2 && !prim.value) {
+      // suggest the next of the chosen days
+      for (let k = 0; k < 7; k++) { const d = addDays(today(), k); if (dias.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) { prim.value = d; break; } }
+    }
+    const linha = (m) => {
+      const datas = C.datasNoMes(m, dias, st.cada, prim.value || null);
+      return `${fmtMonthShort(m)}: ${datas.length} ${dias.length === 1 ? DIAS_PL[dias[0]] : 'diárias'}${st.cada === 2 ? ` (dias ${datas.map(d => Number(d.slice(8))).join(', ')})` : ''}${vez ? ` = ${fmtMoney(datas.length * vez)}` : ''}`;
+    };
+    $('#ff-prev', sheet).innerHTML = [thisMonth(), addMonths(thisMonth(), 1), addMonths(thisMonth(), 2)].map(m => esc(linha(m))).join('<br>');
   };
   renderDias();
   $('#ff-vez', sheet).addEventListener('input', renderDias);
+  $('#ff-prim', sheet).addEventListener('change', renderDias);
   $('#ff-diaria', sheet).addEventListener('change', (e) => {
     st.diaria = e.target.checked;
     $('#ff-dr', sheet).hidden = !st.diaria;
@@ -551,6 +562,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     const b = e.target.closest('button');
     if (!b) return;
     if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.cada) { st.cada = Number(b.dataset.cada); renderDias(); return; }
     if (b.dataset.dow) { const k = Number(b.dataset.dow); if (st.dias.has(k)) st.dias.delete(k); else st.dias.add(k); renderDias(); return; }
     if (b.dataset.cat) { st.catId = b.dataset.cat; renderCats(); }
     if ('del' in b.dataset) {
@@ -568,13 +580,15 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     if (hasCardNumber(nome)) return toast(NO_CARD);
     const vez = parseMoney($('#ff-vez', sheet).value) || 0;
     if (st.diaria && (!st.dias.size || !vez)) return toast('Escolha os dias e o valor por diária.');
-    const { diasSemana, valorVez, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
+    const prim = $('#ff-prim', sheet).value;
+    if (st.diaria && st.cada === 2 && !/^\d{4}-\d{2}-\d{2}$/.test(prim)) return toast('Escolha uma data em que ela vem.');
+    const { diasSemana, valorVez, cada, primeira, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
     await D.save({
       ...resto,
       nome, catId: st.catId,
       valorPrevisto: st.diaria ? vez : parseMoney($('#ff-valor', sheet).value) || 0,
       diaVenc: st.diaria ? 1 : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
-      ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez } : {}),
+      ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}) } : {}),
       assinatura: $('#ff-ass', sheet).checked,
       anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
     });

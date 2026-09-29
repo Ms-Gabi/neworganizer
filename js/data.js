@@ -155,11 +155,12 @@ export function validRec(r) {
   if (typeof r.id !== 'string' || !ID.test(r.id) || !KINDS.has(r.kind)) return false;
   for (const k of REFS) if (r[k] != null && !(typeof r[k] === 'string' && ID.test(r[k]))) return false;
   for (const k of INTS) if (r[k] != null && !Number.isSafeInteger(r[k])) return false;
-  for (const k of ['data', 'vence']) if (r[k] != null && !(typeof r[k] === 'string' && DATE.test(r[k]))) return false;
+  for (const k of ['data', 'vence', 'primeira']) if (r[k] != null && !(typeof r[k] === 'string' && DATE.test(r[k]))) return false;
   for (const k of ['mes', 'prazo', 'desde', 'ate', 'quitadoMes']) if (r[k] != null && !(typeof r[k] === 'string' && MONTH.test(r[k]))) return false;
   for (const k of TEXTS) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 200)) return false;
   for (const k of BOOLS) if (r[k] != null && typeof r[k] !== 'boolean') return false;
   if (r.diasSemana != null && (!Array.isArray(r.diasSemana) || r.diasSemana.length > 7 || !r.diasSemana.every(d => Number.isInteger(d) && d >= 0 && d <= 6))) return false;
+  if (r.cada != null && r.cada !== 1 && r.cada !== 2) return false;
   if (r.refs != null && (!Array.isArray(r.refs) || r.refs.length > 50 || !r.refs.every(x => typeof x === 'string' && ID.test(x)))) return false;
   if (r.itens != null) {
     if (!Array.isArray(r.itens) || r.itens.length > 300) return false;
