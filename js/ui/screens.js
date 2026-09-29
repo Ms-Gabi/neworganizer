@@ -136,8 +136,8 @@ export function inicio(ctx) {
     : `<div class="card summary sobra">
         <div class="head"><span>This month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
         <div class="duo">
-          <div><div class="lbl">Total</div><div class="mid">${money(sm.total)}</div><div class="hint">spent + still to pay</div></div>
-          <div><div class="lbl">Left to spend</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">of ${money(sm.salario)} salary</div></div>
+          <div><div class="lbl">You have</div><div class="mid ${sm.tenho < 0 ? 'bad' : ''}">${money(sm.tenho)}</div><div class="hint">${money(sm.salario)} in − ${money(sm.gastos + sm.guardado)} out</div></div>
+          <div><div class="lbl">Left to spend</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">after ${money(sm.aVir)} still to pay</div></div>
         </div>
         <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
         <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
