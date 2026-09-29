@@ -741,19 +741,26 @@ export function fixosScreen(ctx) {
   const html = `${topbar('Contas fixas e assinaturas')}
     ${monthPicker(mes)}
     <div class="stack">
-      <p class="small ink2" style="margin:0">Toque numa conta para marcar como paga e informar o valor que veio.</p>
+      <p class="small ink2" style="margin:0">Toque numa conta para marcar como paga e informar o valor que veio. Diárias: um toque por diária paga.</p>
       <div class="card">
         <div class="card-title"><h3>Do mês</h3><span class="small ink2">${pagos} de ${mensais} pagas</span></div>
         ${fx.itens.length || fx.avulsos.length ? `<div class="list">${fx.itens.sort((a, b) => (a.anual - b.anual) || (a.fixo.diaVenc || 0) - (b.fixo.diaVenc || 0)).map(i => {
           const diff = i.real != null ? i.real - i.previsto : 0;
+          const diaria = i.vezes != null;
           const st = i.anual && !i.venceEsteMes
             ? '<span class="tag">anual</span>'
+            : diaria ? `<span class="tag ${i.pago ? 'good' : ''}">${i.pago ? icon('check') + ' ' : ''}${i.pagas}/${i.vezes}</span>`
             : i.pago ? `<span class="tag good">${icon('check')} pago</span>` : `<span class="tag ${daysBetween(hoje, dateIn(mes, i.fixo.diaVenc || 1)) < 0 && mes <= thisMonth() ? 'bad' : ''}">dia ${i.fixo.diaVenc || '?'}</span>`;
+          const sub = diaria
+            ? `${i.pagas} de ${i.vezes} diárias pagas · ${i.vezes} × ${esc(fmtMoney(i.fixo.valorVez))} = ${esc(fmtMoney(i.previsto))}`
+            : i.pago ? `veio ${esc(fmtMoney(i.real))}${diff ? ` (${diff > 0 ? '+' : ''}${esc(fmtMoney(diff))})` : ''}` : i.anual ? `${esc(fmtMoney(i.previsto))} por ano · ${esc(fmtMoney(i.provisao))}/mês` : `esperado ${esc(fmtMoney(i.previsto))}`;
+          const acao = i.pago ? 'edit' : 'pagar';
+          const alvo = i.pago ? i.lancs[i.lancs.length - 1].id : i.fixo.id;
           return `<div class="item">
             <button class="icirc sm ${i.fixo.assinatura ? 'ic-c3' : ''}" data-act="editfixo" data-id="${i.fixo.id}" aria-label="Editar ${esc(i.fixo.nome)}" style="border:0">${i.fixo.assinatura ? icon('repeat') : catIcon(D.get(i.fixo.catId))}</button>
-            <button class="grow" data-act="${i.pago ? 'edit' : 'pagar'}" data-id="${i.pago ? i.lancs[0].id : i.fixo.id}" style="border:0;background:none;text-align:left;padding:0">
+            <button class="grow" data-act="${acao}" data-id="${alvo}" style="border:0;background:none;text-align:left;padding:0">
               <div class="t">${esc(i.fixo.nome)}${i.fixo.assinatura ? ' <span class="tag">assinatura</span>' : ''}</div>
-              <div class="s">${i.pago ? `veio ${esc(fmtMoney(i.real))}${diff ? ` (${diff > 0 ? '+' : ''}${esc(fmtMoney(diff))})` : ''}` : i.anual ? `${esc(fmtMoney(i.previsto))} por ano · ${esc(fmtMoney(i.provisao))}/mês` : `esperado ${esc(fmtMoney(i.previsto))}`}</div>
+              <div class="s">${sub}</div>
             </button>
             ${st}
           </div>`;

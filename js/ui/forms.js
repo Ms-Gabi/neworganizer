@@ -264,7 +264,16 @@ function impactoParcelas(ix, plano) {
 // ---------------------------------------------------------------- fixed bill payment
 
 export function pagarFixo(ctx, fixo, mes) {
-  quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: fixo.valorPrevisto || 0, obs: fixo.nome, data: mes !== thisMonth() ? dateIn(mes, fixo.diaVenc || 1) : today() });
+  let data = mes !== thisMonth() ? dateIn(mes, fixo.diaVenc || 1) : today();
+  if (C.porDiaria(fixo) && mes !== thisMonth()) {
+    // another month: the next diária not paid yet
+    const pagas = (C.fixosDoMes(D.ix(), mes).itens.find(i => i.fixo.id === fixo.id)?.pagas) || 0;
+    const [y, m] = mes.split('-').map(Number);
+    const datas = [];
+    for (let d = 1; d <= 31; d++) { const dt = new Date(Date.UTC(y, m - 1, d)); if (dt.getUTCMonth() === m - 1 && fixo.diasSemana.includes(dt.getUTCDay())) datas.push(dateIn(mes, d)); }
+    data = datas[Math.min(pagas, datas.length - 1)] || data;
+  }
+  quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: C.porDiaria(fixo) ? fixo.valorVez : fixo.valorPrevisto || 0, obs: fixo.nome, data });
 }
 
 // ---------------------------------------------------------------- income
@@ -489,18 +498,24 @@ export function metaForm(ctx, editing = null) {
 // ---------------------------------------------------------------- fixed cost / subscription
 
 export function fixoForm(ctx, editing = null, preset = {}) {
-  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura };
+  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)) };
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${editing ? 'Editar conta fixa' : st.assinatura ? 'Nova assinatura' : 'Nova conta fixa'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form class="stack" id="ff">
       <div class="field"><label for="ff-nome">Nome</label><input class="input" id="ff-nome" required maxlength="40" value="${esc(editing?.nome || preset.nome || '')}" placeholder="Aluguel, Spotify..."></div>
       <div class="field"><span class="lbl">Categoria</span><div class="chips scroll" id="ff-cats"></div></div>
-      <div class="grid2">
+      <label class="switch"><span>Por diária?<br><span class="hint">Faxineira, cozinheira: paga a cada vez, em dias da semana</span></span><input type="checkbox" id="ff-diaria" ${st.diaria ? 'checked' : ''}></label>
+      <div id="ff-dr" class="stack-sm" ${st.diaria ? '' : 'hidden'}>
+        <div class="field"><span class="lbl">Em quais dias</span><div class="chips" id="ff-dias"></div></div>
+        <div class="field"><label for="ff-vez">Valor por diária</label>${moneyInput('ff-vez', editing?.valorVez ?? null, { big: false })}</div>
+        <div class="small ink2" id="ff-prev"></div>
+      </div>
+      <div class="grid2" id="ff-norm" ${st.diaria ? 'hidden' : ''}>
         <div class="field"><label for="ff-valor">Valor esperado</label>${moneyInput('ff-valor', editing?.valorPrevisto ?? preset.valor ?? null, { big: false })}</div>
         <div class="field"><label for="ff-dia">Dia do vencimento</label><input class="input" id="ff-dia" inputmode="numeric" value="${editing?.diaVenc || preset.dia || ''}" placeholder="10"></div>
       </div>
       <label class="switch"><span>É uma assinatura?<br><span class="hint">Streaming, apps, nuvem, clube...</span></span><input type="checkbox" id="ff-ass" ${st.assinatura ? 'checked' : ''}></label>
-      <label class="switch"><span>Anual (IPVA, seguro...)<br><span class="hint">Vira uma provisão de 1/12 por mês</span></span><input type="checkbox" id="ff-anual" ${st.anual ? 'checked' : ''}></label>
+      <label class="switch" id="ff-anual-l" ${st.diaria ? 'hidden' : ''}><span>Anual (IPVA, seguro...)<br><span class="hint">Vira uma provisão de 1/12 por mês</span></span><input type="checkbox" id="ff-anual" ${st.anual ? 'checked' : ''}></label>
       <div class="field" id="ff-mv" ${st.anual ? '' : 'hidden'}><label for="ff-mes">Mês do vencimento (1 a 12)</label><input class="input" id="ff-mes" inputmode="numeric" value="${editing?.mesVenc || ''}"></div>
       <button class="btn" type="submit">Salvar</button>
       ${editing ? '<button class="btn danger" type="button" data-del>Encerrar (cancelei)</button>' : ''}
@@ -513,10 +528,30 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     $('#ff-cats', sheet).innerHTML = chips(cats.map(c => ({ id: c.id, nome: c.nome, ic: c.icone })), st.catId, 'cat');
   };
   renderCats();
+  const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const DIAS_PL = ['domingos', 'segundas', 'terças', 'quartas', 'quintas', 'sextas', 'sábados'];
+  const renderDias = () => {
+    $('#ff-dias', sheet).innerHTML = DIAS.map((d, k) => `<button type="button" class="chip ${st.dias.has(k) ? 'on' : ''}" data-dow="${k}">${d}</button>`).join('');
+    const vez = parseMoney($('#ff-vez', sheet).value) || 0;
+    const dias = [...st.dias].sort();
+    if (!dias.length) { $('#ff-prev', sheet).textContent = 'Escolha pelo menos um dia.'; return; }
+    const linha = (m) => { const n = C.vezesNoMes(m, dias); return `${fmtMonthShort(m)}: ${n} ${dias.length === 1 ? DIAS_PL[dias[0]] : 'diárias'}${vez ? ` = ${fmtMoney(n * vez)}` : ''}`; };
+    $('#ff-prev', sheet).textContent = [thisMonth(), addMonths(thisMonth(), 1), addMonths(thisMonth(), 2)].map(linha).join(' · ');
+  };
+  renderDias();
+  $('#ff-vez', sheet).addEventListener('input', renderDias);
+  $('#ff-diaria', sheet).addEventListener('change', (e) => {
+    st.diaria = e.target.checked;
+    $('#ff-dr', sheet).hidden = !st.diaria;
+    $('#ff-norm', sheet).hidden = st.diaria;
+    $('#ff-anual-l', sheet).hidden = st.diaria;
+    if (st.diaria) { st.anual = false; $('#ff-anual', sheet).checked = false; $('#ff-mv', sheet).hidden = true; }
+  });
   sheet.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if ('x' in b.dataset) return closeSheet();
+    if (b.dataset.dow) { const k = Number(b.dataset.dow); if (st.dias.has(k)) st.dias.delete(k); else st.dias.add(k); renderDias(); return; }
     if (b.dataset.cat) { st.catId = b.dataset.cat; renderCats(); }
     if ('del' in b.dataset) {
       if (await confirmSheet('Encerrar esta conta?', 'Ela sai dos fixos a partir deste mês. Os pagamentos antigos continuam.', { ok: 'Encerrar', danger: true })) {
@@ -531,10 +566,15 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     const nome = $('#ff-nome', sheet).value.trim();
     if (!nome) return;
     if (hasCardNumber(nome)) return toast(NO_CARD);
+    const vez = parseMoney($('#ff-vez', sheet).value) || 0;
+    if (st.diaria && (!st.dias.size || !vez)) return toast('Escolha os dias e o valor por diária.');
+    const { diasSemana, valorVez, ...resto } = editing || { kind: 'fixo', desde: preset.desde || thisMonth() };
     await D.save({
-      ...(editing || { kind: 'fixo', desde: preset.desde || thisMonth() }),
-      nome, catId: st.catId, valorPrevisto: parseMoney($('#ff-valor', sheet).value) || 0,
-      diaVenc: Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
+      ...resto,
+      nome, catId: st.catId,
+      valorPrevisto: st.diaria ? vez : parseMoney($('#ff-valor', sheet).value) || 0,
+      diaVenc: st.diaria ? 1 : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
+      ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez } : {}),
       assinatura: $('#ff-ass', sheet).checked,
       anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
     });

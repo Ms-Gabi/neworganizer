@@ -5,7 +5,7 @@ import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import * as Sync from '../sync.js';
 import { parseMoney, fmtMoney, fmtPct } from '../core/money.js';
-import { today, monthOf, addMonths, dateIn, fmtDate, fmtDateShort, fmtMonthShort } from '../core/dates.js';
+import { today, monthOf, addMonths, dateIn, fmtDate, fmtDateShort, fmtMonthShort, thisMonth } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { catIcon, tone } from './views.js';
@@ -407,7 +407,7 @@ export function setupStep(ctx, step) {
       html: `<div class="stack" style="padding-top:36px">${dots}
         <h1 class="h1">Contas fixas e assinaturas</h1>
         <p class="ink2">O que cai todo mês: aluguel, luz, internet, celular, academia, streaming, apps...</p>
-        ${fx.length ? `<div class="card tight"><div class="list">${fx.map(f => `<button class="item" data-act="editfixo" data-id="${f.id}"><div class="icirc sm ${f.assinatura ? 'ic-c3' : ''}">${f.assinatura ? icon('repeat') : catIcon(D.get(f.catId))}</div><div class="grow"><div class="t">${esc(f.nome)}</div><div class="s">dia ${f.diaVenc || '?'}${f.assinatura ? ' · assinatura' : ''}</div></div><div class="amt">${money(f.valorPrevisto || 0)}</div></button>`).join('')}</div></div>` : ''}
+        ${fx.length ? `<div class="card tight"><div class="list">${fx.map(f => `<button class="item" data-act="editfixo" data-id="${f.id}"><div class="icirc sm ${f.assinatura ? 'ic-c3' : ''}">${f.assinatura ? icon('repeat') : catIcon(D.get(f.catId))}</div><div class="grow"><div class="t">${esc(f.nome)}</div><div class="s">dia ${f.diaVenc || '?'}${f.assinatura ? ' · assinatura' : ''}</div></div><div class="amt">${money(C.previstoDoFixo(f, thisMonth()))}</div></button>`).join('')}</div></div>` : ''}
         <div class="btns"><button class="btn outline small" data-act="novofixo">${icon('plus')} Conta fixa</button><button class="btn outline small" data-act="novaassinatura">${icon('plus')} Assinatura</button></div>
         ${proximosMesesCard(ix, hoje, { meses: 6 })}
         ${cont()}
