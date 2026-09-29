@@ -259,7 +259,7 @@ export function datasNoMes(mes, diasSemana, cada = 1, primeira = null) {
 }
 export const vezesNoMes = (mes, diasSemana, cada, primeira) => datasNoMes(mes, diasSemana, cada, primeira).length;
 export function datasDaDiaria(f, mes) {
-  if (f.depois || getDiaCiclo() === 1) return datasNoMes(mes, f.diasSemana, f.cada || 1, f.primeira || null);
+  if (f.depois || f.fim || getDiaCiclo() === 1) return datasNoMes(mes, f.diasSemana, f.cada || 1, f.primeira || null);
   // one by one: the visits inside the money month (28/09 to 27/10)
   const { de, fim } = periodoDoMes(mes);
   return [...datasNoMes(monthOf(de), f.diasSemana, f.cada || 1, f.primeira || null), ...datasNoMes(monthOf(fim), f.diasSemana, f.cada || 1, f.primeira || null)]
@@ -269,7 +269,8 @@ export function datasDaDiaria(f, mes) {
 export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.length > 0 && f.valorVez > 0;
 
 // What a fixed bill should cost in a given month (diárias change with the calendar).
-// Paid after the month is done ("depois"): this month pays last month's diárias.
+// One payment for a month of diárias: "depois" pays last month's (in the next
+// month), "fim" pays this month's (at the end of it).
 export const mesDasDiarias = (f, mes) => (f.depois ? addMonths(mes, -1) : mes);
 export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mesDasDiarias(f, mes)).length * f.valorVez : (f.valorPrevisto || 0));
 
@@ -298,7 +299,7 @@ export function fixosDoMes(ix, mes) {
     const anual = !!f.anual;
     const venceEsteMes = anual ? Number(mes.slice(5, 7)) === (f.mesVenc || 1) : true;
     // per visit (diária every Wednesday): 4 or 5 a month, paid one by one
-    if (porDiaria(f) && f.depois) {
+    if (porDiaria(f) && (f.depois || f.fim)) {
       // one payment on the pay day, for all of last month's diárias
       const ref = mesDasDiarias(f, mes);
       const vezes = datasDaDiaria(f, ref).length;
