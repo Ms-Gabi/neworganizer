@@ -5,7 +5,7 @@
 // Every record has an id and editadoEm, and excluidoEm when it is in the
 // Lixeira (ignored here). Everything belongs to one person: me.
 
-import { TOTAL_BPS, applyBps, installments } from './money.js';
+import { TOTAL_BPS, applyBps, installments, allocate } from './money.js';
 import { monthOf, addMonths, dateIn, dayOf, daysInMonth, daysBetween, addDays } from './dates.js';
 
 export const DEFAULTS = {
@@ -101,20 +101,48 @@ export function baseDe(ix, mes) {
   return r ? r.valor : 0;
 }
 
+// Income: salary (base) and freelas. A reimbursement (someone paying me
+// back) is never income: it lowers the cost of what it refers to.
+const ehSalario = (r) => r.tipo !== 'freela' && r.tipo !== 'reembolso';
+
 export function rendasDoMes(ix, mes) {
   const items = list(ix, 'renda').filter(r => monthOf(r.data) === mes);
-  const base = sum(items.filter(r => r.tipo !== 'freela'));
+  const base = sum(items.filter(ehSalario));
   const freela = sum(items.filter(r => r.tipo === 'freela'));
+  const reembolso = sum(items.filter(r => r.tipo === 'reembolso'));
   const curtir = sum(items.filter(r => r.tipo === 'freela' && r.separado), r => r.curtir || 0);
   const pendentes = items.filter(r => r.tipo === 'freela' && !r.separado);
-  return { items, base, freela, curtir, pendentes, total: base + freela };
+  return { items, base, freela, reembolso, curtir, pendentes, total: base + freela };
 }
 
 function rendasEntre(ix, de, ate) {
   const items = list(ix, 'renda').filter(r => r.data >= de && r.data <= ate);
-  const base = sum(items.filter(r => r.tipo !== 'freela'));
+  const base = sum(items.filter(ehSalario));
   const freela = sum(items.filter(r => r.tipo === 'freela'));
   return { items, base, freela, total: base + freela };
+}
+
+// Each reimbursement split over what it refers to, as negative spending:
+// on a purchase, on that purchase's date and category (its real cost);
+// on a category only, on the day it came in.
+export function reembolsos(ix) {
+  const cm = catMap(ix);
+  const out = [];
+  for (const r of list(ix, 'renda').filter(r => r.tipo === 'reembolso')) {
+    const alvos = (r.refs || []).map(id => ix.byId.get(id)).filter(x => x && (x.kind === 'lanc' || x.kind === 'parc'));
+    if (!alvos.length) {
+      out.push({ id: r.id, _k: 'renda', valor: -r.valor, data: r.data, catId: r.catId || null, obs: r.obs ? `Reembolso: ${r.obs}` : 'Reembolso', grupo: cm.get(r.catId)?.grupo === 'fixo' ? 'fixo' : 'variavel', reembolso: true });
+      continue;
+    }
+    const pesos = alvos.map(a => (a.kind === 'parc' ? a.valorTotal : a.valor));
+    const partes = allocate(r.valor, pesos);
+    alvos.forEach((a, i) => {
+      if (!partes[i]) return;
+      const fixo = a.kind === 'lanc' && (a.tipo === 'fixa' || cm.get(a.catId)?.grupo === 'fixo');
+      out.push({ id: r.id, _k: 'renda', valor: -partes[i], data: a.kind === 'lanc' ? a.data : r.data, catId: a.catId || null, obs: r.obs ? `Reembolso: ${r.obs}` : 'Reembolso', grupo: fixo ? 'fixo' : 'variavel', reembolso: true, ref: a.id });
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- plan (only after the diagnosis)
@@ -253,6 +281,7 @@ export function gastosEntre(ix, de, ate) {
       out.push({ id: p.id, _k: 'parc', valor: x.valor, data: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, grupo: 'parcela' });
     }
   }
+  for (const r of reembolsos(ix)) if (r.data >= de && r.data <= ate) out.push(r);
   return out;
 }
 
@@ -449,7 +478,7 @@ export function sobraDoMes(ix, mes, hoje) {
   return {
     salario, recebido: rendas.base > 0, gastos, aVir, sobra: salario - usado,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
-    freela: rendas.freela,
+    freela: rendas.freela, reembolso: rendas.reembolso,
   };
 }
 

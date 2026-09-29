@@ -455,3 +455,24 @@ test('money left this month goes down with every expense and counts bills still 
   assert.equal(s.sobra, 480000 - 215000 - 2190);
   assert.equal(s.freela, 100000, 'freela apart, never part of what is left');
 });
+
+test('reimbursements lower the cost of what they refer to and are never income', () => {
+  const { recs, cats } = eu();
+  const jantar = lanc({ valor: 20000, data: '2026-09-10', catId: cats.delivery.id, obs: 'Restaurante' });
+  const mercado = lanc({ valor: 10000, data: '2026-09-12', catId: cats.mercado.id, obs: 'Mercado' });
+  recs.push(jantar, mercado);
+  recs.push(rec('renda', { tipo: 'base', valor: 500000, data: '2026-09-05' }));
+  recs.push(rec('renda', { tipo: 'reembolso', valor: 15000, data: '2026-10-02', obs: 'namorado', refs: [jantar.id, mercado.id] }));
+  recs.push(rec('renda', { tipo: 'reembolso', valor: 3000, data: '2026-09-20', obs: 'mãe', catId: cats.farmacia.id }));
+  const ix = C.index(recs);
+  const set = C.resumoDoMes(ix, '2026-09', '2026-09-30');
+  // split by value: 100 of the dinner, 50 of the market, on the purchases' dates
+  assert.equal(set.porCat.get(cats.delivery.id), 10000);
+  assert.equal(set.porCat.get(cats.mercado.id), 5000);
+  assert.equal(set.porCat.get(cats.farmacia.id), -3000, 'category only: on the day it came in');
+  assert.equal(set.total, 30000 - 15000 - 3000);
+  assert.equal(set.renda, 500000, 'never income');
+  assert.equal(C.rendasDoMes(ix, '2026-10').reembolso, 15000);
+  assert.equal(C.rendasDoMes(ix, '2026-10').base, 0, 'not salary either');
+  assert.equal(C.gotinhas(ix, '2026-09-01', '2026-09-30', { minVezes: 1 }).grupos.every(g => g.total > 0), true);
+});

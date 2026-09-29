@@ -76,3 +76,19 @@ export function goalCard(ix, meta, hojeMes, { compact = false } = {}) {
 export function emptyArt(msg, art = 'lampada') {
   return `<div class="empty"><img class="art-img" src="assets/art/sketch/${art}.png" alt="" width="84" style="width:84px"><div>${esc(msg)}</div></div>`;
 }
+
+// The cover drawing (welcome and lock screen): sketches around a dashed path.
+const SKETCH = [
+  ['aviao', 4, 2, 38, -8], ['mapa', 64, 4, 30, 6], ['casa', 2, 30, 30, -3], ['cartao', 58, 34, 34, -10],
+  ['lampada', 6, 64, 20, 4], ['grafico', 70, 68, 24, 0], ['hamburguer', 38, 70, 24, 3],
+];
+
+export function capaArte() {
+  return `<div class="art" aria-hidden="true">
+    <div class="path"></div>
+    ${SKETCH.map(([n, x, y, w, r]) => `<img class="art-img" src="assets/art/sketch/${n}.png" alt="" style="left:${x}%;top:${y}%;width:${w}%;transform:rotate(${r}deg)">`).join('')}
+    <span class="hrt" style="left:46%;top:14%">${icon('heart')}</span>
+    <span class="hrt" style="left:46%;top:50%">${icon('heart')}</span>
+    <span class="hrt" style="left:90%;top:58%">${icon('heart')}</span>
+  </div>`;
+}

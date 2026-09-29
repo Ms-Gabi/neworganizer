@@ -269,30 +269,64 @@ export function pagarFixo(ctx, fixo, mes) {
 
 // ---------------------------------------------------------------- income
 
+export const TIPO_RENDA = { base: 'Salário', freela: 'Freela / extra', reembolso: 'Reembolso' };
+
 export function recebiSheet(ctx, { editing = null, tipo = 'base' } = {}) {
-  const st = { tipo: editing?.tipo || tipo };
+  const st = { tipo: editing?.tipo || tipo, refs: new Set(editing?.refs || []), catId: editing?.catId || null, busca: '' };
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${editing ? 'Editar entrada' : 'Recebi'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form class="stack" id="rc">
       ${moneyInput('rc-valor', editing?.valor, { autofocus: !editing })}
       <div id="rc-err" class="err center" hidden></div>
       <div class="field"><div class="seg" id="rc-tipo"></div><span class="hint" id="rc-hint"></span></div>
-      <div class="field"><label for="rc-obs">De onde</label><input class="input" id="rc-obs" maxlength="60" value="${esc(editing?.obs || '')}" placeholder="Opcional"></div>
+      <div class="field"><label for="rc-obs" id="rc-obs-l">De onde</label><input class="input" id="rc-obs" maxlength="60" value="${esc(editing?.obs || '')}" placeholder="Opcional" list="rc-quem"><datalist id="rc-quem"></datalist></div>
+      <div id="rc-ref" class="stack-sm"></div>
       <div class="field"><label for="rc-data">Data</label><input class="input" type="date" id="rc-data" value="${editing?.data || today()}"></div>
       <button class="btn" type="submit">Salvar</button>
       ${editing ? '<button class="btn danger" type="button" data-del>Apagar</button>' : ''}
     </form>`);
+  const ix = D.ix();
+  const cm = C.catMap(ix);
+  // who paid me back before, for the suggestions
+  $('#rc-quem', sheet).innerHTML = [...new Set((ix.renda || []).filter(r => r.tipo === 'reembolso' && r.obs).map(r => r.obs))].map(n => `<option value="${esc(n)}"></option>`).join('');
+  // purchases of the last 90 days (and the ones already chosen)
+  const limite = addDays(today(), -90);
+  const compras = [
+    ...(ix.lanc || []).filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa') && l.valor > 0 && (l.data >= limite || st.refs.has(l.id))).map(l => ({ id: l.id, data: l.data, valor: l.valor, nome: l.obs || cm.get(l.catId)?.nome || 'Compra', cat: C.nomeCat(cm, l.catId) })),
+    ...(ix.parc || []).filter(p => p.data >= addDays(limite, -365) || st.refs.has(p.id)).map(p => ({ id: p.id, data: p.data, valor: p.valorTotal, nome: `${p.obs || cm.get(p.catId)?.nome || 'Parcelado'} (${p.n}x)`, cat: C.nomeCat(cm, p.catId) })),
+  ].sort((a, b) => (a.data < b.data ? 1 : -1));
+  const listaRefs = () => {
+    const q = st.busca.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const vis = compras.filter(c => st.refs.has(c.id) || !q || `${c.nome} ${c.cat}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q)).slice(0, 60);
+    const soma = compras.filter(c => st.refs.has(c.id)).reduce((a, c) => a + c.valor, 0);
+    return `${vis.map(c => `<label class="ref-row"><input type="checkbox" data-ref="${c.id}" ${st.refs.has(c.id) ? 'checked' : ''}>
+        <div class="grow"><div class="t ellipsis">${esc(c.nome)}</div><div class="s">${esc(fmtDate(c.data))} · ${esc(c.cat || 'sem categoria')}</div></div><div class="amt">${money(c.valor)}</div></label>`).join('') || '<div class="small muted">Nada encontrado.</div>'}
+      ${st.refs.size ? `<div class="small ink2">${st.refs.size} ${st.refs.size === 1 ? 'compra escolhida' : 'compras escolhidas'}, somando ${money(soma)}. O reembolso é dividido entre elas pelo valor.</div>` : ''}`;
+  };
   const render = () => {
-    $('#rc-tipo', sheet).innerHTML = `
-      <button type="button" class="${st.tipo === 'base' ? 'on' : ''}" data-tipo="base">Salário</button>
-      <button type="button" class="${st.tipo === 'freela' ? 'on' : ''}" data-tipo="freela">Freela / extra</button>`;
+    $('#rc-tipo', sheet).innerHTML = Object.entries(TIPO_RENDA).map(([k, l]) => `<button type="button" class="${st.tipo === k ? 'on' : ''}" data-tipo="${k}">${l}</button>`).join('');
     const g = D.settings().freelaGuardar ?? C.DEFAULTS.freelaGuardar;
     $('#rc-hint', sheet).textContent = st.tipo === 'base'
       ? 'O que dá para contar todo mês. Todas as contas fixas precisam caber aqui.'
-      : `Tudo acima do salário. ${fmtPct(g)} vai para guardar.`;
+      : st.tipo === 'freela' ? `Tudo acima do salário. ${fmtPct(g)} vai para guardar.`
+      : 'Alguém te pagou de volta. Não é renda: diminui o custo do que você escolher abaixo.';
+    $('#rc-obs-l', sheet).textContent = st.tipo === 'reembolso' ? 'Quem pagou' : 'De onde';
+    $('#rc-obs', sheet).placeholder = st.tipo === 'reembolso' ? 'Mãe, namorado...' : 'Opcional';
+    $('#rc-ref', sheet).innerHTML = st.tipo !== 'reembolso' ? '' : `
+      <span class="lbl">De qual gasto</span>
+      <div class="search">${icon('search')}<input id="rc-busca" type="search" placeholder="Buscar compra" value="${esc(st.busca)}" aria-label="Buscar compra"></div>
+      <div class="ref-list" id="rc-lista">${listaRefs()}</div>
+      <div class="field"><label for="rc-cat">Ou só a categoria</label><select class="input" id="rc-cat"><option value="">Escolha se não for uma compra específica</option>${C.escolhiveis(ix, 'variavel').concat(C.escolhiveis(ix, 'fixo')).map(c => `<option value="${c.id}" ${c.id === st.catId ? 'selected' : ''}>${esc(C.nomeCat(cm, c.id))}</option>`).join('')}</select></div>`;
   };
   render();
   if (!editing) setTimeout(() => $('#rc-valor', sheet).focus(), 280);
+  sheet.addEventListener('input', (e) => {
+    if (e.target.id === 'rc-busca') { st.busca = e.target.value; $('#rc-lista', sheet).innerHTML = listaRefs(); }
+  });
+  sheet.addEventListener('change', (e) => {
+    if (e.target.dataset.ref) { if (e.target.checked) st.refs.add(e.target.dataset.ref); else st.refs.delete(e.target.dataset.ref); $('#rc-lista', sheet).innerHTML = listaRefs(); }
+    if (e.target.id === 'rc-cat') st.catId = e.target.value || null;
+  });
   sheet.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -307,13 +341,15 @@ export function recebiSheet(ctx, { editing = null, tipo = 'base' } = {}) {
     if (!v || v <= 0) { er.textContent = 'Digite o valor.'; er.hidden = false; return; }
     const obs = $('#rc-obs', sheet).value.trim().slice(0, 60);
     if (hasCardNumber(obs)) { er.textContent = NO_CARD; er.hidden = false; return; }
+    if (st.tipo === 'reembolso' && !st.refs.size && !st.catId) { er.textContent = 'Escolha de qual compra (ou categoria) é o reembolso.'; er.hidden = false; return; }
     const data = $('#rc-data', sheet).value || today();
-    const rec = await D.save({ ...(editing || {}), kind: 'renda', tipo: st.tipo, valor: v, data, obs, separado: editing?.separado || false });
+    const extra = st.tipo === 'reembolso' ? { refs: [...st.refs], catId: st.refs.size ? null : st.catId } : { refs: null, catId: null };
+    const rec = await D.save({ ...(editing || {}), kind: 'renda', tipo: st.tipo, valor: v, data, obs, separado: editing?.separado || false, ...extra });
     // first salary ever: it becomes the renda base
     if (st.tipo === 'base' && !(D.ix().base || []).length) await D.save({ kind: 'base', mes: monthOf(data), valor: v });
     closeSheet();
     if (st.tipo === 'freela' && !rec.separado) setTimeout(() => freelaSheet(ctx, rec), 300);
-    else toast('Entrada salva');
+    else toast(st.tipo === 'reembolso' ? 'Reembolso salvo: o custo dessas compras diminuiu' : 'Entrada salva');
   });
 }
 

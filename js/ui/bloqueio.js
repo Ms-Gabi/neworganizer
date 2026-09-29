@@ -4,26 +4,36 @@ import * as D from '../data.js';
 import * as L from '../lock.js';
 import { icon } from './icons.js';
 import { esc, $ } from './dom.js';
+import { capaArte } from './views.js';
 import { openSheet, closeSheet, toast } from './overlay.js';
 
 const cfg = () => D.settings().bloqueio || null;
 
 // ================================================================ lock screen
 
+// After unlocking, always the Home page.
+function abrirInicio(ctx) {
+  if (location.hash && location.hash !== '#/inicio') ctx.go('#/inicio');
+  else ctx.render();
+}
+
 export function lockScreen(ctx) {
   const c = cfg();
   return {
     nav: false,
-    html: `<div class="lockscreen">
-      <img src="assets/icons/icon-192.png" alt="" width="84" height="84" class="lock-ic">
-      <h1 class="h2">GF Finance</h1>
-      <p class="ink2 small" style="margin:0">Bloqueado</p>
-      ${c.credId ? `<button class="btn" data-act="faceid" id="lk-face">${icon('lock')} Desbloquear com Face ID</button>` : ''}
-      <form id="lk-pin" class="stack-sm" autocomplete="off">
-        <input class="input center num" id="lk-in" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="PIN" aria-label="PIN" autocomplete="off">
-        <div id="lk-err" class="small bad center" hidden></div>
-        <button class="btn ${c.credId ? 'outline' : ''}" type="submit">Entrar com PIN</button>
-      </form>
+    html: `<div class="welcome lockscreen">
+      <h1>GF Finance<br>Tracker</h1>
+      <div class="tagline">keeping up with my girls' math ${icon('heart')}</div>
+      ${capaArte()}
+      <div class="actions stack-sm">
+        ${c.credId ? `<button class="btn" data-act="faceid" id="lk-face">${icon('lock')} Unlock with Face ID</button>` : ''}
+        <form id="lk-pin" class="stack-sm" autocomplete="off" ${c.credId ? 'hidden' : ''}>
+          <input class="input center num" id="lk-in" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="PIN" aria-label="PIN" autocomplete="off">
+          <div id="lk-err" class="small bad center" hidden></div>
+          <button class="btn ${c.credId ? 'outline' : ''}" type="submit">Enter with PIN</button>
+        </form>
+        ${c.credId ? '<button class="btn ghost" id="lk-usepin">Use PIN</button>' : ''}
+      </div>
     </div>`,
     mount(root) {
       const input = $('#lk-in', root);
@@ -31,11 +41,12 @@ export function lockScreen(ctx) {
       $('#lk-pin', root).addEventListener('submit', async (e) => {
         e.preventDefault();
         const r = await L.conferirPin(cfg(), input.value.trim());
-        if (r.ok) return ctx.render();
+        if (r.ok) return abrirInicio(ctx);
         input.value = '';
         err.textContent = r.espera ? `Muitas tentativas. Espere ${r.espera} segundos.` : `PIN errado. ${r.restam} ${r.restam === 1 ? 'tentativa' : 'tentativas'} antes de uma pausa.`;
         err.hidden = false;
       });
+      $('#lk-usepin', root)?.addEventListener('click', () => { $('#lk-pin', root).hidden = false; $('#lk-usepin', root).hidden = true; setTimeout(() => input.focus(), 50); });
       if (!c.credId) setTimeout(() => input.focus(), 200);
     },
   };
@@ -45,7 +56,7 @@ export async function tentarFaceId(ctx, { silencioso = false } = {}) {
   const c = cfg();
   if (!c?.credId) return;
   try {
-    if (await L.verificarFaceId(c.credId)) { L.desbloquear(); ctx.render(); }
+    if (await L.verificarFaceId(c.credId)) { L.desbloquear(); abrirInicio(ctx); }
   } catch (e) {
     if (!silencioso) toast('Face ID não confirmou. Tente de novo ou use o PIN.');
   }

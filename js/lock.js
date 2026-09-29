@@ -54,8 +54,14 @@ export async function registrarFaceId(nome) {
 }
 
 // Asks for Face ID. Resolves true when the phone confirmed it is me.
+// A new request cancels one still waiting (the automatic one on opening).
+let pedido = null;
 export async function verificarFaceId(credId) {
+  pedido?.abort();
+  const ctrl = new AbortController();
+  pedido = ctrl;
   const cred = await navigator.credentials.get({
+    signal: ctrl.signal,
     publicKey: {
       challenge: rand(32),
       allowCredentials: [{ type: 'public-key', id: unb64(credId), transports: ['internal'] }],
