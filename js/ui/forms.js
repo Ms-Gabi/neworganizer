@@ -123,6 +123,7 @@ export function quickAdd(ctx, preset = {}) {
     dyn.innerHTML = `
       ${isParc || editing?.pendente ? '' : `<div class="chips">${chips(TIPOS, st.tipo, 'tipo')}</div>`}
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
+      ${st.tipo === 'fixa' ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
       ${opts.length && !(st.tipo === 'fixa' && st.fixoId) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
       ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
       <div class="field"><span class="lbl">Data</span>
@@ -159,6 +160,7 @@ export function quickAdd(ctx, preset = {}) {
     if (!b) return;
     const ds = b.dataset;
     if ('x' in ds) return closeSheet();
+    if ('novofixo' in ds) { closeSheet(true); return fixoForm(ctx); }
     if (ds.tipo) { st.tipo = ds.tipo; st.catId = null; st.fixoId = null; st.metaId = null; if (st.tipo !== 'gasto') st.parcelado = false; }
     else if (ds.cat) { st.catId = ds.cat; st.auto = false; }
     else if (ds.fixo) {
