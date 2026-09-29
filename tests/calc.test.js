@@ -541,10 +541,11 @@ test('card charges pay subscriptions; the month total and what is left to pay', 
   const n = fx.find(i => i.fixo.id === net.id);
   assert.deepEqual([n.pago, n.noCartao, n.real], [true, true, 5590], 'the card charge paid it');
   const s = C.sobraDoMes(ix, '2026-09', '2026-09-15');
-  assert.equal(s.gastos, 15590);
+  assert.equal(s.gastos, 10000, 'the card purchase goes to the October bill');
+  assert.equal(s.noCartao, 5590);
   assert.equal(s.aVir, 200000, 'only the rent is still to pay, Netflix is not counted twice');
-  assert.equal(s.total, 215590);
-  assert.equal(s.sobra, 650000 - 215590);
+  assert.equal(s.total, 210000);
+  assert.equal(s.sobra, 650000 - 210000);
   const ap = C.aPagarDoMes(ix, '2026-09', '2026-09-15');
   assert.deepEqual(ap.filter(x => x.tipo === 'fixo').map(x => [x.nome, x.valor]), [['Aluguel', 200000]]);
 });
@@ -593,4 +594,23 @@ test('diárias paid at the end of the same month: one payment for this month', (
   assert.equal(i.pago, true);
   const ap = C.aPagarDoMes(C.index([casa, fax]), '2026-09', '2026-09-29');
   assert.deepEqual(ap.map(x => [x.valor, x.vence]), [[100000, '2026-09-29']]);
+});
+
+test('Left to spend: the card bill paid with this month salary comes out of it', async () => {
+  const Dt = await import('../js/core/dates.js');
+  Dt.setDiaCiclo(28);
+  try {
+    const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 25, vencimento: 5 });
+    const recs = [card, rec('base', { mes: '2026-09', valor: 650000 }),
+      rec('renda', { tipo: 'base', valor: 650000, data: '2026-09-28' }),
+      // September purchases, in the bill due 05/10
+      lanc({ tipo: 'gasto', valor: 300000, data: '2026-09-10', catId: null, obs: 'Compras', pagto: card.id }),
+      rec('pagfat', { pagto: card.id, vence: '2026-10-05', valor: 300000, data: '2026-09-29' }),
+      lanc({ tipo: 'gasto', valor: 4000, data: '2026-09-29', catId: null, obs: 'Padaria' }),
+      lanc({ tipo: 'gasto', valor: 9000, data: '2026-09-29', catId: null, obs: 'Loja', pagto: card.id })];
+    const s = C.sobraDoMes(C.index(recs), '2026-10', '2026-09-29');
+    assert.deepEqual([s.faturasPagas, s.faturasAPagar, s.noCartao], [300000, 0, 9000]);
+    assert.equal(s.total, 304000, 'bill paid + padaria; the new card purchase is for the next bill');
+    assert.equal(s.sobra, 650000 - 304000);
+  } finally { Dt.setDiaCiclo(1); }
 });

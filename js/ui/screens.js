@@ -141,6 +141,8 @@ export function inicio(ctx) {
         </div>
         <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
         <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
+        ${sm.faturasPagas || sm.faturasAPagar ? `<div class="small ink2" style="margin-top:4px">Card bills this month: ${money(sm.faturasPagas + sm.faturasAPagar)}${sm.faturasAPagar ? ` (${money(sm.faturasAPagar)} still to pay)` : ' (paid)'}</div>` : ''}
+        ${sm.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(sm.noCartao)} bought on the card this month: it comes out when that bill is paid.</div>` : ''}
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
         ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
@@ -164,7 +166,7 @@ export function inicio(ctx) {
           <button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paid</button>
         </div>`;
       }).join('')}</div>
-      ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills are already in the total, through their purchases. Paying one does not change it.</div>' : ''}
+      ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills due this month are already in the Total. Paying one moves it from still to pay to spent.</div>' : ''}
     </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);

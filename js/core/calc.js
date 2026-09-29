@@ -557,29 +557,47 @@ export function coberturaBase(ix, mes, hoje) {
 // What is left of the salary this month, going down with every expense:
 // salary (received, or the expected one) minus everything spent so far minus
 // the fixed bills still to come this month. Freelas stay apart (for saving).
+// The money of the month, as it leaves the salary: what I paid by Pix, debit
+// or cash, the card bills paid (or still due) this month, and the bills still
+// to come. Card purchases made now go into a coming bill, so they count when
+// that bill is paid; they show apart as "on the card".
 export function sobraDoMes(ix, mes, hoje) {
   const rendas = rendasDoMes(ix, mes);
   const base = baseDe(ix, mes);
   const salario = rendas.base || base;
-  const gastos = resumoDoMes(ix, mes, hoje).total;
-  const aVir = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
-  // installments due later this month are coming too
-  const { fim } = periodoDoMes(mes);
-  const parcAVir = hoje && mesDe(hoje) === mes && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela')) : 0;
+  const { de, ate, fim } = periodoDoMes(mes, hoje);
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  const itens = gastosEntre(ix, de, ate);
+  const foraDoCartao = sum(itens.filter(i => !ids.has(i.pagto)));
+  const noCartao = sum(itens.filter(i => ids.has(i.pagto)));
+  // card bills: payments made this month, and what is still due this month
+  const atual = hoje && mesDe(hoje) === mes;
+  let faturasPagas = 0; let faturasAPagar = 0;
+  for (const c of cartoes(ix)) {
+    for (const f of faturasDoCartao(ix, c, hoje || fim)) {
+      faturasPagas += sum(f.pagamentos.filter(pg => mesDe(pg.data) === mes), pg => pg.valor);
+      if (f.falta > 0 && (mesDe(f.vence) === mes || (atual && f.vence < de))) faturasAPagar += f.falta;
+    }
+  }
+  const aVirFixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
+  // installments off the card (boleto, carnê) due later this month
+  const parcAVir = atual && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto))) : 0;
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
-  const { de, ate } = periodoDoMes(mes, hoje);
   const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
-  const total = gastos + aVir + parcAVir;
+  const gastos = foraDoCartao + faturasPagas;
+  const aVir = aVirFixos + parcAVir + faturasAPagar;
+  const total = gastos + aVir;
   const usado = total + guardado;
   return {
-    salario, recebido: rendas.base > 0, gastos, aVir: aVir + parcAVir, total, guardado, sobra: salario - usado,
+    salario, recebido: rendas.base > 0, gastos, aVir, total, guardado, sobra: salario - usado,
+    faturasPagas, faturasAPagar, noCartao,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
   };
 }
 
 // Everything still to pay this month, in one list: fixed bills (and diárias)
-// and card bills. Card bills only move money: their purchases already count.
+// and card bills due this month (they count in the Total until paid).
 export function aPagarDoMes(ix, mes, hoje) {
   const out = [];
   for (const i of fixosDoMes(ix, mes).itens) {
