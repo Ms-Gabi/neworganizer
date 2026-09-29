@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.8.6';
+const VERSION = '0.8.7';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -150,7 +150,20 @@ const ACTIONS = {
   editrenda: (d) => editRecord(d.id),
   classificar: (d) => F.quickAdd(ctx, { editing: D.get(d.id) }),
   freela: (d) => F.freelaSheet(ctx, D.get(d.id)),
-  pagar: (d) => F.pagarFixo(ctx, D.get(d.id), state.mes),
+  pagar: (d) => F.pagarFixo(ctx, D.get(d.id), state.mes || thisMonth()),
+  // one tap on Home: paid the expected amount today (tap the name for another amount)
+  paguei: async (d) => {
+    const valor = Number(d.v);
+    if (!(valor > 0)) return;
+    let r;
+    if (d.k === 'fatura') r = await D.save({ kind: 'pagfat', pagto: d.id, vence: d.vence, valor, data: today() });
+    else {
+      const f = D.get(d.id);
+      if (!f) return;
+      r = await D.save({ kind: 'lanc', tipo: 'fixa', fixoId: f.id, catId: f.catId || null, valor, data: today(), obs: f.nome, pendente: false });
+    }
+    toast('Marked as paid', { action: 'Undo', onAction: () => D.remove(r.id) });
+  },
   editfixo: (d) => F.fixoForm(ctx, D.get(d.id)),
   novofixo: () => F.fixoForm(ctx),
   novaassinatura: () => F.fixoForm(ctx, null, { assinatura: true }),

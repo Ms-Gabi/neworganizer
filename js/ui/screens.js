@@ -5,7 +5,7 @@
 import * as D from '../data.js';
 import * as C from '../core/calc.js';
 import { fmtMoney, fmtPct, parseMoney, fmtMoneyPlain, TOTAL_BPS } from '../core/money.js';
-import { today, thisMonth, monthOf, addMonths, addDays, fmtDate, fmtMonth, fmtMonthShort, monthLabel, daysBetween, dateIn } from '../core/dates.js';
+import { today, thisMonth, monthOf, addMonths, addDays, fmtDate, fmtDateShort, fmtMonth, fmtMonthShort, monthLabel, daysBetween, dateIn } from '../core/dates.js';
 import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { barChart } from './chart.js';
@@ -134,15 +134,38 @@ export function inicio(ctx) {
   const sobraCard = p !== 'mes' ? '' : sm.salario <= 0
     ? notice('Add your <b>salary</b> to see the money left this month going down with each expense.', { ic: 'coins', act: 'base' })
     : `<div class="card summary sobra">
-        <div class="head"><span>Left this month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
-        <div class="big ${sm.sobra < 0 ? 'bad' : ''}">${money(sm.sobra)}</div>
+        <div class="head"><span>This month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
+        <div class="duo">
+          <div><div class="lbl">Total</div><div class="mid">${money(sm.total)}</div><div class="hint">spent + still to pay</div></div>
+          <div><div class="lbl">Left to spend</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">of ${money(sm.salario)} salary</div></div>
+        </div>
         <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
-        <div class="row between small ink2" style="margin-top:8px"><span>${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} bills to come` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</span><span class="nowrap">of ${money(sm.salario)}</span></div>
+        <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
         ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
         ${sm.recebido ? '' : '<button class="link" data-act="recebi">Salary arrived? Tap to record it</button>'}
       </div>`;
+  // every bill still to pay this month, one tap each
+  const ap = p === 'mes' ? C.aPagarDoMes(ix, mes, hoje) : [];
+  const temFatura = ap.some(x => x.tipo === 'fatura');
+  const aPagarCard = !ap.length ? '' : `<div class="card">
+      <div class="card-title"><h3>To pay</h3><span class="small ink2">${ap.length} ${ap.length === 1 ? 'bill' : 'bills'}</span></div>
+      <div class="list">${ap.map(x => {
+        const sub = x.tipo === 'fatura'
+          ? `card bill · ${x.status === 'atrasada' ? '<span class="bad">overdue</span>' : `due ${esc(fmtDateShort(x.vence))}`}${x.status === 'aberta' ? ' · still open' : ''}`
+          : x.porVez ? `diária ${x.pagas + 1} of ${x.vezes}${x.vence ? ` · ${esc(fmtDateShort(x.vence))}` : ''}`
+          : x.ref ? `diárias of ${esc(fmtMonthShort(x.ref))} · due ${esc(fmtDateShort(x.vence))}`
+          : `due ${esc(fmtDateShort(x.vence))}`;
+        return `<div class="item">
+          <button class="grow" data-act="${x.tipo === 'fatura' ? 'pagarfatura' : 'pagar'}" data-id="${x.id}" ${x.tipo === 'fatura' ? `data-vence="${x.vence}"` : ''} style="border:0;background:none;text-align:left;padding:0">
+            <div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button>
+          <div class="amt">${money(x.valor)}</div>
+          <button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paid</button>
+        </div>`;
+      }).join('')}</div>
+      ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills are already in the total, through their purchases. Paying one does not change it.</div>' : ''}
+    </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
   const fr = C.faturasResumo(ix, hoje, 1);
@@ -193,6 +216,7 @@ export function inicio(ctx) {
     </div>
     <div class="stack">
       ${sobraCard}
+      ${aPagarCard}
       ${avisos.join('')}
       ${diagCard}
       <div class="card spend">

@@ -526,3 +526,25 @@ test('diárias: every Wednesday, 4 or 5 a month, paid one by one', () => {
   const prox = C.proximosMeses(C.index(recs), '2026-10', 3);
   assert.deepEqual(prox.map(x => x.fixos), [80000, 80000, 100000], 'Oct 4, Nov 4, Dec 5 Wednesdays');
 });
+
+test('card charges pay subscriptions; the month total and what is left to pay', () => {
+  const ass = rec('cat', { nome: 'Assinaturas', grupo: 'fixo' });
+  const casa = rec('cat', { nome: 'Moradia', grupo: 'fixo' });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 3, vencimento: 10 });
+  const net = rec('fixo', { nome: 'Netflix', catId: ass.id, assinatura: true, valorPrevisto: 5590, diaVenc: 12 });
+  const alu = rec('fixo', { nome: 'Aluguel', catId: casa.id, valorPrevisto: 200000, diaVenc: 20 });
+  const recs = [ass, casa, card, net, alu, rec('base', { mes: '2026-01', valor: 650000 }),
+    lanc({ tipo: 'gasto', valor: 5590, data: '2026-09-12', catId: ass.id, obs: 'NETFLIX.COM', pagto: card.id }),
+    lanc({ tipo: 'gasto', valor: 10000, data: '2026-09-05', catId: null, obs: 'Padaria' })];
+  const ix = C.index(recs);
+  const fx = C.fixosDoMes(ix, '2026-09').itens;
+  const n = fx.find(i => i.fixo.id === net.id);
+  assert.deepEqual([n.pago, n.noCartao, n.real], [true, true, 5590], 'the card charge paid it');
+  const s = C.sobraDoMes(ix, '2026-09', '2026-09-15');
+  assert.equal(s.gastos, 15590);
+  assert.equal(s.aVir, 200000, 'only the rent is still to pay, Netflix is not counted twice');
+  assert.equal(s.total, 215590);
+  assert.equal(s.sobra, 650000 - 215590);
+  const ap = C.aPagarDoMes(ix, '2026-09', '2026-09-15');
+  assert.deepEqual(ap.filter(x => x.tipo === 'fixo').map(x => [x.nome, x.valor]), [['Aluguel', 200000]]);
+});

@@ -35,10 +35,14 @@ export function chips(items, selected, name) {
   return items.map(it => `<button type="button" class="chip ${it.id === selected ? 'on' : ''}" data-${name}="${esc(it.id)}">${it.ic ? icon(it.ic) : ''}${esc(it.nome)}</button>`).join('');
 }
 
-function catOptions(ix, tipo) {
+// Card charges (juros, anuidade, seguro) come from the bill, not from typing.
+const doCartao = (cm, c) => /^cart[aã]o e banco$/i.test(cm.get(c.pai)?.nome || '');
+
+function catOptions(ix, tipo, manter = null) {
   const grupo = tipo === 'fixa' ? 'fixo' : tipo === 'gasto' ? 'variavel' : null;
   if (!grupo) return [];
-  const cats = C.escolhiveis(ix, grupo);
+  const cm = C.catMap(ix);
+  const cats = C.escolhiveis(ix, grupo).filter(c => c.id === manter || !doCartao(cm, c));
   // a fixed category can still get a one-off "gasto" (and the other way round)
   const outros = tipo === 'gasto' ? C.escolhiveis(ix, 'fixo') : [];
   return [...cats, ...outros].map(c => ({ id: c.id, nome: c.nome, ic: c.icone }));
@@ -112,7 +116,9 @@ export function quickAdd(ctx, preset = {}) {
 
   function render() {
     const ix = D.ix();
-    const opts = catOptions(ix, st.tipo);
+    const opts = catOptions(ix, st.tipo, editing?.catId);
+    // a fixed bill payment takes the bill's category: only old loose ones pick one
+    const avulsa = !!editing && editing.kind === 'lanc' && editing.tipo === 'fixa' && !editing.fixoId;
     if ((st.tipo === 'gasto' || st.tipo === 'fixa') && st.catId && !opts.some(o => o.id === st.catId)) st.catId = null;
     const fixos = st.tipo === 'fixa' ? C.fixosAtivos(ix, monthOf(st.data)) : [];
     const metas = st.tipo === 'aporte' ? (ix.meta || []).filter(m => !m.arquivada) : [];
@@ -124,7 +130,7 @@ export function quickAdd(ctx, preset = {}) {
       ${isParc || editing?.pendente ? '' : `<div class="chips">${chips(TIPOS, st.tipo, 'tipo')}</div>`}
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
       ${st.tipo === 'fixa' ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
-      ${opts.length && !(st.tipo === 'fixa' && st.fixoId) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
+      ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span><div class="chips scroll">${chips(opts, st.catId, 'cat')}</div></div>` : ''}
       ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
       <div class="field"><span class="lbl">Data</span>
         <div class="row">
@@ -219,6 +225,8 @@ export function quickAdd(ctx, preset = {}) {
     const obs = obsEl.value.trim().slice(0, 60);
     if (hasCardNumber(obs)) return showErr(NO_CARD);
     const fixo = st.fixoId ? D.get(st.fixoId) : null;
+    const avulsa = !!editing && editing.kind === 'lanc' && editing.tipo === 'fixa' && !editing.fixoId;
+    if (st.tipo === 'fixa' && !fixo && !avulsa) return showErr('Escolha qual conta (ou cadastre uma).');
     const catId = st.tipo === 'fixa' && fixo ? fixo.catId : st.catId;
     if ((st.tipo === 'gasto' || st.tipo === 'fixa') && !catId) return showErr('Escolha uma categoria.');
     if (st.tipo === 'aporte' && !st.metaId) return showErr('Escolha a meta.');
