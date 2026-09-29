@@ -15,7 +15,7 @@ export const GRUPOS = [
   ['Transporte', 'car', [['Combustível', 'fuel'], ['Transporte público', 'bus'], ['Carros de aplicativo', 'car']]],
   ['Saúde e farmácia', 'pill', [['Emergências', 'alert'], ['Medicação contínua', 'pill'], ['Lentes de contato', 'eye']]],
   ['Casa', 'sofa', [['Móveis e decoração', 'sofa', true], ['Utensílios e enxoval', 'home'], ['Eletrodomésticos', 'bolt'], ['Consertos e reformas', 'wrench']]],
-  ['Rajah', 'paw', [['Ração e petiscos', 'paw'], ['Veterinário e remédios', 'pulse'], ['Banho e tosa', 'sparkle'], ['Acessórios e brinquedos', 'gift', true]]],
+  ['Rajah', 'paw', [['Ração e petiscos', 'paw'], ['Veterinário e remédios', 'pulse'], ['Banho e tosa', 'sparkle'], ['Acessórios e brinquedos', 'gift', true], ['Plano de saúde pet', 'pulse', false, [], true]]],
   ['Cartão e banco', 'card', [['Juros e IOF', 'receipt', true, ['Juros e tarifas']], ['Anuidade', 'card', true, [], true], ['Seguros do cartão', 'lock', true, [], true]]],
 ];
 

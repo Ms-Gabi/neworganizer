@@ -548,3 +548,18 @@ test('card charges pay subscriptions; the month total and what is left to pay', 
   const ap = C.aPagarDoMes(ix, '2026-09', '2026-09-15');
   assert.deepEqual(ap.filter(x => x.tipo === 'fixo').map(x => [x.nome, x.valor]), [['Aluguel', 200000]]);
 });
+
+test('every-month categories count as recurring costs, once', () => {
+  const rajah = rec('cat', { nome: 'Rajah', grupo: 'variavel' });
+  const plano = rec('cat', { nome: 'Plano de saúde pet', grupo: 'variavel', pai: rajah.id, recorrente: true });
+  const racao = rec('cat', { nome: 'Ração e petiscos', grupo: 'variavel', pai: rajah.id });
+  const recs = [rajah, plano, racao, rec('base', { mes: '2026-01', valor: 500000 }),
+    lanc({ tipo: 'gasto', valor: 9900, data: '2026-09-08', catId: plano.id, obs: 'PETLOVE SAUDE' }),
+    lanc({ tipo: 'gasto', valor: 20000, data: '2026-09-09', catId: racao.id, obs: 'Petz' })];
+  const ix = C.index(recs);
+  const cob = C.coberturaBase(ix, '2026-09', '2026-09-30');
+  assert.equal(cob.mensais, 9900);
+  assert.equal(cob.recorrente, 9900, 'the food is not recurring');
+  const r = C.resumoDoMes(ix, '2026-09', '2026-09-30');
+  assert.deepEqual([r.fixo, r.variavel, r.total], [9900, 20000, 29900], 'counted once, as fixed');
+});

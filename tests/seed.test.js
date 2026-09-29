@@ -15,7 +15,7 @@ test('default categories: the groups with their subcategories', () => {
   assert.deepEqual(filhosDe(cats, 'Transporte'), ['Carros de aplicativo', 'Combustível', 'Transporte público']);
   assert.deepEqual(filhosDe(cats, 'Saúde e farmácia'), ['Emergências', 'Lentes de contato', 'Medicação contínua']);
   assert.deepEqual(filhosDe(cats, 'Casa'), ['Consertos e reformas', 'Eletrodomésticos', 'Móveis e decoração', 'Utensílios e enxoval']);
-  assert.deepEqual(filhosDe(cats, 'Rajah'), ['Acessórios e brinquedos', 'Banho e tosa', 'Ração e petiscos', 'Veterinário e remédios']);
+  assert.deepEqual(filhosDe(cats, 'Rajah'), ['Acessórios e brinquedos', 'Banho e tosa', 'Plano de saúde pet', 'Ração e petiscos', 'Veterinário e remédios']);
   assert.deepEqual(filhosDe(cats, 'Cartão e banco'), ['Anuidade', 'Juros e IOF', 'Seguros do cartão']);
   assert.equal(cats.find(c => c.nome === 'Mercadinhos').extra, true);
   assert.equal(cats.find(c => c.nome === 'Seguros do cartão').recorrente, true);

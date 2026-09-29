@@ -646,6 +646,7 @@ export function catForm(ctx, editing = null) {
       <div class="field"><span class="lbl">Tipo</span><div class="chips">${chips([{ id: 'variavel', nome: 'Do dia a dia' }, { id: 'fixo', nome: 'Conta fixa' }], st.grupo, 'grupo')}</div></div>
       <div class="field"><label for="cf-pai">Dentro do grupo</label><select class="input" id="cf-pai"><option value="">Nenhum (categoria principal)</option>${C.catsOf(D.ix()).filter(c => !c.pai && c.id !== editing?.id && !c.arquivada).map(c => `<option value="${c.id}" ${editing?.pai === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
         <span class="hint">Ex.: Mercadinhos dentro de Alimentação. Os relatórios somam o grupo e mostram o detalhe.</span></div>
+      <label class="switch"><span>Cobrado todo mês?<br><span class="hint">Ex.: plano de saúde da Rajah no cartão. Conta como custo recorrente, que o salário precisa cobrir.</span></span><input type="checkbox" id="cf-rec" ${editing?.recorrente ? 'checked' : ''}></label>
       <label class="switch"><span>É um extra (não essencial)?<br><span class="hint">Conta no Guardado x Extras. Saúde e farmácia nunca são extras.</span></span><input type="checkbox" id="cf-extra" ${editing?.extra ? 'checked' : ''}></label>
       <div class="field"><span class="lbl">Ícone</span><div class="chips">${ICS.map(i => `<button type="button" class="chip ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${icon(i)}</button>`).join('')}</div></div>
       <button class="btn" type="submit">Salvar</button>
@@ -665,7 +666,7 @@ export function catForm(ctx, editing = null) {
     if (!nome) return;
     const pai = $('#cf-pai', sheet).value || null;
     const grupo = pai ? (D.get(pai)?.grupo || st.grupo) : st.grupo;
-    await D.save({ ...(editing || { kind: 'cat', ordem: 100 }), nome, grupo, icone: st.icone, extra: $('#cf-extra', sheet).checked, pai });
+    await D.save({ ...(editing || { kind: 'cat', ordem: 100 }), nome, grupo, icone: st.icone, extra: $('#cf-extra', sheet).checked, recorrente: $('#cf-rec', sheet).checked, pai });
     closeSheet();
     toast('Categoria salva');
   });
