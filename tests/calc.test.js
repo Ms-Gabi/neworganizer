@@ -614,3 +614,24 @@ test('Left to spend: the card bill paid with this month salary comes out of it',
     assert.equal(s.sobra, 650000 - 304000);
   } finally { Dt.setDiaCiclo(1); }
 });
+
+test('a found subscription: saved with its bill text, cancelled, or not one', () => {
+  const ass = rec('cat', { nome: 'Assinaturas', grupo: 'fixo' });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 3, vencimento: 10 });
+  const cobr = lanc({ tipo: 'gasto', valor: 11681, data: '2026-09-15', catId: ass.id, obs: 'ANTHROPIC CLAUDE SUBSA', pagto: card.id });
+  const base = [ass, card, cobr, lanc({ tipo: 'gasto', valor: 5780, data: '2026-09-15', catId: ass.id, obs: 'NETFLIX ENTRETENIMENTOB', pagto: card.id })];
+  assert.equal(C.assinaturas(C.index(base), '2026-09').detectadas.length, 2);
+  // saved as "Claude": a different name, still linked to the charge by its bill text
+  const claude = rec('fixo', { nome: 'Claude', catId: ass.id, assinatura: true, valorPrevisto: 11681, diaVenc: 15, desde: '2026-09', cobranca: 'anthropic claude' });
+  let ix = C.index([...base, claude]);
+  const a = C.assinaturas(ix, '2026-09');
+  assert.deepEqual(a.detectadas.map(d => d.nome), ['NETFLIX ENTRETENIMENTOB'], 'no longer listed as found');
+  assert.deepEqual(a.registradas.map(r => r.fixo.nome), ['Claude']);
+  const i = C.fixosDoMes(ix, '2026-09').itens[0];
+  assert.deepEqual([i.pago, i.noCartao], [true, true], 'the card charge paid it, no double count');
+  // "não é assinatura"
+  assert.equal(C.assinaturas(C.index(base), '2026-09', ['netflix entretenimentob']).detectadas.length, 1);
+  // cancelled: known, but not active from now on
+  ix = C.index([...base, { ...claude, desde: '2026-08', ate: '2026-08' }]);
+  assert.deepEqual([C.assinaturas(ix, '2026-09').registradas.length, C.assinaturas(ix, '2026-09').detectadas.length], [0, 1]);
+});

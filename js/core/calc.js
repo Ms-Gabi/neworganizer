@@ -286,7 +286,8 @@ export function fixosDoMes(ix, mes) {
   const usados = new Set();
   const noCartao = (f) => {
     const k = chave(f.nome);
-    const l = soltos.find(x => !usados.has(x.id) && mesmoNome(k, chave(x.obs)));
+    // by name, or by the bill's own text saved when it was turned into a subscription
+    const l = soltos.find(x => !usados.has(x.id) && (mesmoNome(k, chave(x.obs)) || (!!f.cobranca && chave(x.obs) === f.cobranca)));
     if (l) usados.add(l.id);
     return l || null;
   };
@@ -471,7 +472,8 @@ const mediana = (vals) => {
 // Every subscription: the fixed costs marked as assinatura, plus charges that
 // look like one: same name, almost the same amount (5%) and about the same
 // day, in 2 or more of the last 3 months.
-export function assinaturas(ix, mes) {
+// `ignorar`: bill texts I said are not subscriptions.
+export function assinaturas(ix, mes, ignorar = []) {
   const registradas = fixosAtivos(ix, mes).filter(f => f.assinatura).map(f => {
     // no expected amount typed: the last payment says what it costs
     const ultimo = list(ix, 'lanc').filter(l => l.fixoId === f.id && !l.pendente && l.valor > 0 && mesDe(l.data) <= mes).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
@@ -479,7 +481,7 @@ export function assinaturas(ix, mes) {
     const mensal = f.anual ? Math.round(valor / 12) : valor;
     return { fixo: f, mensal, anual: mensal * 12 };
   });
-  const conhecidas = new Set(list(ix, 'fixo').map(f => chave(f.nome)).filter(Boolean));
+  const conhecidas = new Set([...list(ix, 'fixo').flatMap(f => [chave(f.nome), f.cobranca]), ...ignorar].filter(Boolean));
   const grupos = new Map();
   for (const l of list(ix, 'lanc')) {
     if (l.pendente || l.fixoId || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
