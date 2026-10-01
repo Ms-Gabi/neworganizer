@@ -147,7 +147,7 @@ const REFS = ['catId', 'fixoId', 'metaId', 'pagto', 'pai'];
 const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas', 'valorVez'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo'];
+const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo', 'cobranca'];
 const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente', 'depois', 'fim'];
 
 export function validRec(r) {

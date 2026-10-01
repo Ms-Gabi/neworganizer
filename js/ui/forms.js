@@ -715,3 +715,47 @@ export function pagtoForm(ctx, editing = null) {
     closeSheet();
   });
 }
+
+// ---------------------------------------------------------------- a subscription the app found
+
+const nomeBonito = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/(^|\s)\S/g, (c) => c.toUpperCase()).slice(0, 40);
+
+// Found on the card bill: keep it (and edit it later), say I cancelled it, or say it is not one.
+export function assinaturaDetectadaSheet(ctx, d) {
+  const valor = Number(d.valor) || 0;
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">${esc(d.nome)}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <div class="stack">
+      <p class="small ink2" style="margin:0">${money(valor)} por mês · ${money(valor * 12)} por ano. Achei no cartão: mesmo valor, todo mês.</p>
+      <div class="field"><label for="ad-nome">Nome</label><input class="input" id="ad-nome" maxlength="40" value="${esc(nomeBonito(d.nome))}"></div>
+      <button class="btn" data-ad="salvar">${icon('repeat')} Salvar como assinatura</button>
+      <span class="hint">Vira uma assinatura que dá para editar (nome, valor, dia). A cobrança do cartão fica ligada a ela, sem contar duas vezes.</span>
+      <button class="btn outline" data-ad="cancelei">Cancelei</button>
+      <span class="hint">Sai da lista e não conta mais nos próximos meses. O que já foi cobrado continua nos gastos.</span>
+      <button class="btn ghost" data-ad="nao">Não é assinatura</button>
+    </div>`);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('x' in b.dataset) return closeSheet();
+    const acao = b.dataset.ad;
+    if (!acao) return;
+    if (acao === 'nao') {
+      const lista = D.settings().naoAssinaturas || [];
+      await D.saveSettings({ naoAssinaturas: [...new Set([...lista, d.chave])].slice(-200) });
+      closeSheet();
+      return toast('Ok, não é assinatura');
+    }
+    const nome = $('#ad-nome', sheet).value.trim() || nomeBonito(d.nome);
+    if (hasCardNumber(nome)) return toast(NO_CARD);
+    const ix = D.ix();
+    const catId = C.catsOf(ix, 'fixo').find(c => /assinatura/i.test(c.nome))?.id || d.cat || null;
+    const ant = addMonths(thisMonth(), -1);
+    await D.save({
+      kind: 'fixo', nome, catId, valorPrevisto: valor, diaVenc: Math.min(31, Math.max(1, Number(d.dia) || 1)), assinatura: true, cobranca: d.chave,
+      ...(acao === 'cancelei' ? { desde: ant, ate: ant } : { desde: thisMonth() }),
+    });
+    closeSheet();
+    toast(acao === 'cancelei' ? `${nome}: cancelada` : `${nome} salva. Toque nela para editar.`);
+  });
+}

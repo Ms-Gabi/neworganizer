@@ -498,7 +498,7 @@ export function insights(ix, hoje = today()) {
     const total = itens.reduce((acc, i) => acc + i.valor, 0);
     if (itens.length >= 3) out.push({ art: 'hamburguer', html: `${itens.length} idas ao mercadinho em 30 dias, ${money(total)}. Mercadinho costuma ser mais caro: uma lista para o mercado do mês ajuda a cortar essas idas.` });
   }
-  const a = C.assinaturas(ix, mes);
+  const a = C.assinaturas(ix, mes, D.settings().naoAssinaturas || []);
   if (a.totalMensal > 0) out.push({ art: 'cartao', html: `Suas assinaturas somam ${money(a.totalMensal)} por mês, <b>${money(a.totalAnual)}</b> por ano.${a.detectadas.length ? ` ${a.detectadas.length} ${a.detectadas.length === 1 ? 'parece nova' : 'parecem novas'}.` : ''}` });
   const cob = C.coberturaBase(ix, mes, hoje);
   if (cob.usoFreela > 0) out.push({ art: 'grafico', html: `<span class="bad">${money(cob.usoFreela)} do freela pagou o dia a dia</span> este mês. O ideal é o salário cobrir tudo.` });
@@ -579,7 +579,7 @@ export function diagnosticoScreen(ctx) {
 
   const r = C.resumoEntre(ix, de, ate);
   const g = C.gotinhas(ix, de, ate);
-  const a = C.assinaturas(ix, aba === 'ant' ? addMonths(mes, -1) : mes);
+  const a = C.assinaturas(ix, aba === 'ant' ? addMonths(mes, -1) : mes, D.settings().naoAssinaturas || []);
   const cob = C.coberturaBase(ix, mes, hoje);
   const sob = C.sobrouPorMes(ix, mes, 6, hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
@@ -651,8 +651,9 @@ export function diagnosticoScreen(ctx) {
         <div class="card-title"><h3>Assinaturas</h3><button class="link" data-act="novaassinatura">${icon('plus')} Nova</button></div>
         <div class="row between" style="margin-bottom:6px"><span class="mid">${money(a.totalMensal)}<span class="small muted"> /mês</span></span><span class="small ink2">${money(a.totalAnual)} por ano</span></div>
         ${a.registradas.map(x => `<button class="item" data-act="editfixo" data-id="${x.fixo.id}"><div class="icirc sm ic-c3">${icon('repeat')}</div><div class="grow"><div class="t">${esc(x.fixo.nome)}</div><div class="s">${x.fixo.anual ? 'anual' : `todo dia ${x.fixo.diaVenc || '?'}`}</div></div><div class="amt">${money(x.mensal)}</div></button>`).join('')}
-        ${a.detectadas.length ? `<div class="small muted" style="margin-top:10px">Parecem assinaturas (mesmo valor, todo mês):</div>${a.detectadas.map(x => `<div class="item"><div class="icirc sm ic-c2">${icon('search')}</div><div class="grow"><div class="t">${esc(x.nome)} · ${money(x.valor)}</div><div class="s">${x.cobranca ? `cobrança do cartão${x.parcela ? ` · parcela ${x.parcela}` : ''}` : `${x.meses} meses`} · ${esc(fmtMoney(x.anual, { short: true }))}/ano${x.cobranca ? ' · dá para cancelar no app do banco' : ''}</div></div>
-          ${x.cobranca ? '' : `<button class="btn small outline" data-act="virarassinatura" data-nome="${esc(x.nome)}" data-valor="${x.valor}" data-dia="${x.dia}">É assinatura</button>`}</div>`).join('')}` : ''}
+        ${a.detectadas.length ? `<div class="small muted" style="margin-top:10px">Parecem assinaturas (mesmo valor, todo mês). Toque para salvar, marcar como cancelada ou dizer que não é:</div>${a.detectadas.map(x => `<button class="item" data-act="assinaturadet" data-chave="${esc(x.chave)}" data-nome="${esc(x.nome)}" data-valor="${x.valor}" data-dia="${x.dia}" data-cat="${x.catId || ''}">
+          <div class="icirc sm ic-c2">${icon('search')}</div>
+          <div class="grow"><div class="t">${esc(x.nome)} · ${money(x.valor)}</div><div class="s">${x.cobranca ? `cobrança do cartão${x.parcela ? ` · parcela ${x.parcela}` : ''}` : `${x.meses} meses`} · ${esc(fmtMoney(x.anual, { short: true }))}/ano</div></div>${icon('right', 'chev')}</button>`).join('')}` : ''}
         ${!a.registradas.length && !a.detectadas.length ? '<div class="small muted">Nenhuma assinatura ainda.</div>' : ''}
       </div>
 
