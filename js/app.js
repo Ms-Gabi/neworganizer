@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.10.0';
+const VERSION = '0.10.2';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -177,6 +177,15 @@ const ACTIONS = {
     if (!ls.length) return;
     await D.removeMany(ls.map(l => l.id));
     toast(`${ls.length} removed (they stay 30 days in Lixeira)`);
+  },
+  // a charge in a fixed category becomes a monthly bill, linked to it by the bill text
+  tornarfixa: async (d) => {
+    const l = D.get(d.id);
+    if (!l) return;
+    const nome = F.nomeBonito(l.obs || D.get(l.catId)?.nome || 'Conta');
+    const f = await D.save({ kind: 'fixo', nome, catId: l.catId, valorPrevisto: l.valor, diaVenc: Number(l.data.slice(8, 10)) || 1, desde: C.mesDoGasto(D.ix(), l), ...(l.obs ? { cobranca: C.chave(l.obs) } : {}) });
+    // straight to the form, to fix the name the bill gave it ("Wellhubsao Paulobra" -> "Wellhub")
+    F.fixoForm(ctx, f);
   },
   reativarfixo: async (d) => {
     const f = D.get(d.id);

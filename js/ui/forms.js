@@ -722,7 +722,7 @@ export function pagtoForm(ctx, editing = null) {
 
 // ---------------------------------------------------------------- a subscription the app found
 
-const nomeBonito = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/(^|\s)\S/g, (c) => c.toUpperCase()).slice(0, 40);
+export const nomeBonito = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/(^|\s)\S/g, (c) => c.toUpperCase()).slice(0, 40);
 
 // Found on the card bill: keep it (and edit it later), say I cancelled it, or say it is not one.
 export function assinaturaDetectadaSheet(ctx, d) {
