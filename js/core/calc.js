@@ -289,7 +289,9 @@ export function mediaDoFixo(ix, f, mes) {
 }
 
 // Same name, allowing the extra words bills add ("NETFLIX.COM" is Netflix).
-const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `));
+// Bills often glue words ("WELLHUBSAO PAULOBRA" is Wellhub): a name of 5+ letters at the start counts too.
+const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `)
+  || (a.length >= 5 && b.startsWith(a)) || (b.length >= 5 && a.startsWith(b)));
 
 // A fixed bill that comes on the credit card (a subscription found on the
 // bill, or one whose charges were on a card in the last months).
