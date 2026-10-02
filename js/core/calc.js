@@ -277,6 +277,26 @@ export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mesDa
 // Same name, allowing the extra words bills add ("NETFLIX.COM" is Netflix).
 const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `));
 
+// A fixed bill that comes on the credit card (a subscription found on the
+// bill, or one whose charges were on a card in the last months).
+export function noCartaoFixo(ix, f, mes) {
+  if (f.cobranca) return true;
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  if (!ids.size) return false;
+  const de = periodoDoMes(addMonths(mes, -3)).de;
+  const { fim } = periodoDoMes(mes);
+  const k = chave(f.nome);
+  return list(ix, 'lanc').some(l => !l.pendente && ids.has(l.pagto) && l.data >= de && l.data <= fim
+    && (l.fixoId === f.id || (!l.fixoId && l.tipo === 'gasto' && mesmoNome(k, chave(l.obs)))));
+}
+
+// Payments marked by hand for bills that come on the card: the card bill
+// already pays them, so they are counted twice.
+export function pagamentosRepetidos(ix, mes) {
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  return fixosDoMes(ix, mes).itens.filter(i => i.cartao).flatMap(i => i.lancs.filter(l => l.fixoId === i.fixo.id && !ids.has(l.pagto)));
+}
+
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
   const fixos = fixosAtivos(ix, mes);
@@ -292,6 +312,7 @@ export function fixosDoMes(ix, mes) {
     return l || null;
   };
   const ids = new Set(fixos.map(f => f.id));
+  const cartao = (f) => noCartaoFixo(ix, f, mes);
   const itens = fixos.map(f => {
     const pagos = lancs.filter(l => l.fixoId === f.id);
     const cobranca = !pagos.length && !porDiaria(f) ? noCartao(f) : null;
@@ -320,7 +341,8 @@ export function fixosDoMes(ix, mes) {
       };
     }
     return {
-      fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null, noCartao: !!cobranca,
+      // charged on the card: the card bill pays it, it is never paid apart
+      fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null, noCartao: !!cobranca, cartao: !porDiaria(f) && cartao(f),
       valor: real != null ? real : (f.valorPrevisto || 0),
       provisao: anual ? Math.round((f.valorPrevisto || 0) / 12) : 0,
       lancs: pagos,
@@ -581,7 +603,7 @@ export function sobraDoMes(ix, mes, hoje) {
       if (f.falta > 0 && (mesDe(f.vence) === mes || (atual && f.vence < de))) faturasAPagar += f.falta;
     }
   }
-  const aVirFixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
+  const aVirFixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && !i.cartao && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
   // installments off the card (boleto, carnê) due later this month
   const parcAVir = atual && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto))) : 0;
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
@@ -604,7 +626,7 @@ export function sobraDoMes(ix, mes, hoje) {
 export function aPagarDoMes(ix, mes, hoje) {
   const out = [];
   for (const i of fixosDoMes(ix, mes).itens) {
-    if (i.pago || (i.anual && !i.venceEsteMes)) continue;
+    if (i.pago || i.cartao || (i.anual && !i.venceEsteMes)) continue;
     const falta = Math.max(0, i.previsto - (i.real || 0));
     if (!falta) continue;
     const porVez = i.vezes != null && !i.depois;

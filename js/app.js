@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.9.9';
+const VERSION = '0.9.10';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -169,6 +169,12 @@ const ACTIONS = {
   editfixo: (d) => F.fixoForm(ctx, D.get(d.id)),
   novofixo: () => F.fixoForm(ctx),
   novaassinatura: () => F.fixoForm(ctx, null, { assinatura: true }),
+  apagarrepetidos: async () => {
+    const ls = C.pagamentosRepetidos(D.ix(), thisMonth());
+    if (!ls.length) return;
+    await D.removeMany(ls.map(l => l.id));
+    toast(`${ls.length} removed (they stay 30 days in Lixeira)`);
+  },
   assinaturadet: (d) => F.assinaturaDetectadaSheet(ctx, d),
   virarassinatura: (d) => F.fixoForm(ctx, null, { assinatura: true, nome: d.nome, valor: Number(d.valor), dia: Number(d.dia), desde: thisMonth() }),
   recebi: () => F.recebiSheet(ctx),

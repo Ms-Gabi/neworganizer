@@ -175,6 +175,8 @@ export function inicio(ctx) {
     .sort((a, b) => (a.vence < b.vence ? -1 : 1))[0];
 
   const avisos = [];
+  const repetidos = p === 'mes' ? C.pagamentosRepetidos(ix, mes) : [];
+  if (repetidos.length) avisos.push(notice(`<b>${repetidos.length} card ${repetidos.length === 1 ? 'subscription' : 'subscriptions'} also marked paid</b> (${money(repetidos.reduce((a, l) => a + l.valor, 0))}). The card bill already pays them. <b>Tap to remove the duplicates.</b>`, { ic: 'alert', kind: 'warn', act: 'apagarrepetidos' }));
   const pend = C.pendentes(ix);
   if (pend.length) avisos.push(notice(`<b>${pend.length} pending</b> to classify`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }));
   for (const f of C.rendasDoMes(ix, mes).pendentes) avisos.push(notice(`Freela of ${money(f.valor)}: <b>save it now?</b>`, { ic: 'sprout', kind: 'good', act: 'freela', data: `data-id="${f.id}"` }));
@@ -860,13 +862,14 @@ export function fixosScreen(ctx) {
           const st = i.anual && !i.venceEsteMes
             ? '<span class="tag">anual</span>'
             : diaria ? `<span class="tag ${i.pago ? 'good' : ''}">${i.pago ? icon('check') + ' ' : ''}${i.pagas}/${i.vezes}</span>`
-            : i.pago ? `<span class="tag good">${icon('check')} pago</span>` : `<span class="tag ${daysBetween(hoje, diaDoMes(mes, i.fixo.diaVenc || 1)) < 0 && mes <= thisMonth() ? 'bad' : ''}">dia ${i.fixo.diaVenc || '?'}</span>`;
+            : i.pago ? `<span class="tag good">${icon('check')} ${i.cartao ? 'na fatura' : 'pago'}</span>` : i.cartao ? `<span class="tag">${icon('card')} no cartão</span>` : `<span class="tag ${daysBetween(hoje, diaDoMes(mes, i.fixo.diaVenc || 1)) < 0 && mes <= thisMonth() ? 'bad' : ''}">dia ${i.fixo.diaVenc || '?'}</span>`;
           const sub = i.depois
             ? `${i.pago && i.real != null ? `veio ${esc(fmtMoney(i.real))} · ` : ''}por ${esc(fmtMonthShort(i.ref))}: ${i.vezes} × ${esc(fmtMoney(i.fixo.valorVez))} = ${esc(fmtMoney(i.previsto))}`
             : diaria
             ? `${i.pagas} de ${i.vezes} diárias pagas · ${i.vezes} × ${esc(fmtMoney(i.fixo.valorVez))} = ${esc(fmtMoney(i.previsto))}`
+            : i.cartao && !i.pago ? `${esc(fmtMoney(i.previsto))} · vem na fatura do cartão, não precisa marcar`
             : i.pago ? `veio ${esc(fmtMoney(i.real))}${diff ? ` (${diff > 0 ? '+' : ''}${esc(fmtMoney(diff))})` : ''}` : i.anual ? `${esc(fmtMoney(i.previsto))} por ano · ${esc(fmtMoney(i.provisao))}/mês` : `esperado ${esc(fmtMoney(i.previsto))}`;
-          const acao = i.pago && i.lancs.length ? 'edit' : 'pagar';
+          const acao = i.pago && i.lancs.length ? 'edit' : i.cartao ? 'editfixo' : 'pagar';
           const alvo = acao === 'edit' ? i.lancs[i.lancs.length - 1].id : i.fixo.id;
           return `<div class="item">
             <button class="icirc sm ${i.fixo.assinatura ? 'ic-c3' : ''}" data-act="editfixo" data-id="${i.fixo.id}" aria-label="Editar ${esc(i.fixo.nome)}" style="border:0">${i.fixo.assinatura ? icon('repeat') : catIcon(D.get(i.fixo.catId))}</button>
