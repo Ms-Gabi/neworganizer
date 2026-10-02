@@ -727,11 +727,15 @@ const nomeBonito = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').tri
 // Found on the card bill: keep it (and edit it later), say I cancelled it, or say it is not one.
 export function assinaturaDetectadaSheet(ctx, d) {
   const valor = Number(d.valor) || 0;
+  // the charge's own category when it is a bill category (Academia e aulas), else Assinaturas
+  const cats = C.catsOf(D.ix(), 'fixo').filter(c => !c.arquivada);
+  const catInicial = cats.find(c => c.id === d.cat)?.id || cats.find(c => /assinatura/i.test(c.nome))?.id || cats[0]?.id || '';
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${esc(d.nome)}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <div class="stack">
       <p class="small ink2" style="margin:0">${money(valor)} por mês · ${money(valor * 12)} por ano. Achei no cartão: mesmo valor, todo mês.</p>
       <div class="field"><label for="ad-nome">Nome</label><input class="input" id="ad-nome" maxlength="40" value="${esc(nomeBonito(d.nome))}"></div>
+      <div class="field"><label for="ad-cat">Categoria</label><select class="input" id="ad-cat">${cats.map(c => `<option value="${c.id}" ${c.id === catInicial ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
       <button class="btn" data-ad="salvar">${icon('repeat')} Salvar como assinatura</button>
       <span class="hint">Vira uma assinatura que dá para editar (nome, valor, dia). A cobrança do cartão fica ligada a ela, sem contar duas vezes.</span>
       <button class="btn outline" data-ad="cancelei">Cancelei</button>
@@ -753,7 +757,7 @@ export function assinaturaDetectadaSheet(ctx, d) {
     const nome = $('#ad-nome', sheet).value.trim() || nomeBonito(d.nome);
     if (hasCardNumber(nome)) return toast(NO_CARD);
     const ix = D.ix();
-    const catId = C.catsOf(ix, 'fixo').find(c => /assinatura/i.test(c.nome))?.id || d.cat || null;
+    const catId = $('#ad-cat', sheet).value || C.catsOf(ix, 'fixo').find(c => /assinatura/i.test(c.nome))?.id || null;
     const ant = addMonths(thisMonth(), -1);
     await D.save({
       kind: 'fixo', nome, catId, valorPrevisto: valor, diaVenc: Math.min(31, Math.max(1, Number(d.dia) || 1)), assinatura: true, cobranca: d.chave,
