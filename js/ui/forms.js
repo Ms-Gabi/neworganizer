@@ -189,7 +189,7 @@ export function quickAdd(ctx, preset = {}) {
     else if (ds.fixo) {
       st.fixoId = st.fixoId === ds.fixo ? null : ds.fixo;
       const f = D.get(st.fixoId);
-      if (f && !valorEl.value) valorEl.value = fmtMoneyPlain(f.valorPrevisto);
+      if (f && !valorEl.value && !f.varia) valorEl.value = fmtMoneyPlain(f.valorPrevisto);
       if (f && !obsEl.value) obsEl.value = f.nome;
     }
     else if (ds.meta) st.metaId = ds.meta;
@@ -304,7 +304,8 @@ export function pagarFixo(ctx, fixo, mes) {
     const datas = C.datasDaDiaria(fixo, mes);
     data = datas[Math.min(pagas, datas.length - 1)] || data;
   }
-  quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: C.porDiaria(fixo) ? fixo.valorVez : fixo.valorPrevisto || 0, obs: fixo.nome, data });
+  // a bill that varies: the amount is typed, never assumed
+  quickAdd(ctx, { tipo: 'fixa', fixoId: fixo.id, catId: fixo.catId, valor: C.porDiaria(fixo) ? fixo.valorVez : fixo.varia ? 0 : fixo.valorPrevisto || 0, obs: fixo.nome, data });
 }
 
 // ---------------------------------------------------------------- income
@@ -550,6 +551,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
         <div class="field"><label for="ff-vez">Valor por diária</label>${moneyInput('ff-vez', editing?.valorVez ?? null, { big: false })}</div>
         <div class="small ink2" id="ff-prev"></div>
       </div>
+      <label class="switch" id="ff-varia-l" ${st.diaria ? 'hidden' : ''}><span>O valor varia todo mês?<br><span class="hint">Luz, água, gás. O esperado vira a média dos últimos 3 meses pagos; o valor abaixo vale até lá.</span></span><input type="checkbox" id="ff-varia" ${editing?.varia ? 'checked' : ''}></label>
       <div class="grid2" id="ff-norm" ${st.diaria ? 'hidden' : ''}>
         <div class="field"><label for="ff-valor">Valor esperado</label>${moneyInput('ff-valor', editing?.valorPrevisto ?? preset.valor ?? null, { big: false })}</div>
         <div class="field"><label for="ff-dia">Dia do vencimento</label><input class="input" id="ff-dia" inputmode="numeric" value="${editing?.diaVenc || preset.dia || ''}" placeholder="10"></div>
@@ -600,6 +602,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     $('#ff-dr', sheet).hidden = !st.diaria;
     $('#ff-norm', sheet).hidden = st.diaria;
     $('#ff-anual-l', sheet).hidden = st.diaria;
+    $('#ff-varia-l', sheet).hidden = st.diaria;
     if (st.diaria) { st.anual = false; $('#ff-anual', sheet).checked = false; $('#ff-mv', sheet).hidden = true; }
   });
   sheet.addEventListener('click', async (e) => {
@@ -636,6 +639,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
       diaVenc: st.diaria ? (st.depois ? Math.min(31, Math.max(1, parseInt($('#ff-diapg', sheet).value, 10) || 5)) : 1) : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
       ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}), ...(st.fim ? { fim: true } : st.depois ? { depois: true } : {}) } : {}),
       assinatura: $('#ff-ass', sheet).checked,
+      varia: !st.diaria && $('#ff-varia', sheet).checked,
       anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
     });
     closeSheet();

@@ -655,3 +655,16 @@ test('a subscription on the card is never in To pay; a hand-marked payment is a 
   ix = C.index([...recs, aluguel, lanc({ tipo: 'fixa', valor: 200000, data: '2026-10-02', catId: ass.id, fixoId: aluguel.id })]);
   assert.equal(C.pagamentosRepetidos(ix, '2026-10').length, 0);
 });
+
+test('a bill that varies: expected is the average of the last 3 months paid', () => {
+  const casa = rec('cat', { nome: 'Contas da casa', grupo: 'fixo' });
+  const luz = rec('fixo', { nome: 'Luz', catId: casa.id, valorPrevisto: 20000, diaVenc: 10, varia: true, desde: '2026-05' });
+  const pg = (valor, data) => lanc({ tipo: 'fixa', valor, data, catId: casa.id, fixoId: luz.id });
+  let ix = C.index([casa, luz]);
+  assert.equal(C.fixosDoMes(ix, '2026-06').itens[0].previsto, 20000, 'typed value until there are payments');
+  ix = C.index([casa, luz, pg(18000, '2026-06-10'), pg(24000, '2026-07-10'), pg(21000, '2026-08-10'), pg(30000, '2026-09-10')]);
+  const i = C.fixosDoMes(ix, '2026-10').itens[0];
+  assert.deepEqual([i.previsto, i.varia, i.pago], [25000, true, false], '(24000 + 21000 + 30000) / 3');
+  assert.equal(C.aPagarDoMes(ix, '2026-10', '2026-10-02')[0].valor, 25000);
+  assert.equal(C.fixosDoMes(ix, '2026-09').itens[0].real, 30000, 'the real amount when paid');
+});
