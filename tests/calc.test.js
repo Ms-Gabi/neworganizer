@@ -635,3 +635,23 @@ test('a found subscription: saved with its bill text, cancelled, or not one', ()
   ix = C.index([...base, { ...claude, desde: '2026-08', ate: '2026-08' }]);
   assert.deepEqual([C.assinaturas(ix, '2026-09').registradas.length, C.assinaturas(ix, '2026-09').detectadas.length], [0, 1]);
 });
+
+test('a subscription on the card is never in To pay; a hand-marked payment is a duplicate', () => {
+  const ass = rec('cat', { nome: 'Assinaturas', grupo: 'fixo' });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 3, vencimento: 10 });
+  const claude = rec('fixo', { nome: 'Claude', catId: ass.id, assinatura: true, valorPrevisto: 11681, diaVenc: 15, desde: '2026-09', cobranca: 'anthropic claude' });
+  const recs = [ass, card, claude, rec('base', { mes: '2026-01', valor: 650000 })];
+  let ix = C.index(recs);
+  const i = C.fixosDoMes(ix, '2026-10').itens[0];
+  assert.deepEqual([i.cartao, i.pago], [true, false]);
+  assert.equal(C.aPagarDoMes(ix, '2026-10', '2026-10-02').length, 0, 'not in To pay');
+  assert.equal(C.sobraDoMes(ix, '2026-10', '2026-10-02').aVir, 0, 'not still to pay: the bill pays it');
+  // marked Paid by hand (no card): that is the duplicate to remove
+  const dup = lanc({ tipo: 'fixa', valor: 11681, data: '2026-10-02', catId: ass.id, fixoId: claude.id, obs: 'Claude' });
+  ix = C.index([...recs, dup]);
+  assert.deepEqual(C.pagamentosRepetidos(ix, '2026-10').map(l => l.id), [dup.id]);
+  // a plain bill paid by Pix is not a duplicate
+  const aluguel = rec('fixo', { nome: 'Aluguel', catId: ass.id, valorPrevisto: 200000, diaVenc: 5, desde: '2026-09' });
+  ix = C.index([...recs, aluguel, lanc({ tipo: 'fixa', valor: 200000, data: '2026-10-02', catId: ass.id, fixoId: aluguel.id })]);
+  assert.equal(C.pagamentosRepetidos(ix, '2026-10').length, 0);
+});
