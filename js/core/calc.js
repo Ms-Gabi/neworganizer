@@ -163,8 +163,23 @@ export function separarFreela(valor, guardarBps = DEFAULTS.freelaGuardar) {
 
 // ---------------------------------------------------------------- entries
 
+// Card purchases count in the money month their bill is paid in; everything
+// else (Pix, debit, cash) on its own day.
+const cartaoDe = (ix, pagto) => { const c = pagto ? ix.byId.get(pagto) : null; return c && c.tipo === 'credito' && c.fechamento && c.vencimento ? c : null; };
+export function mesDoGasto(ix, l) {
+  const c = cartaoDe(ix, l.pagto);
+  return c ? mesDe(faturaDe(l.data, c.fechamento, c.vencimento)) : mesDe(l.data);
+}
+// The day it counts on: its own date, or for a card purchase the first day of
+// the month its bill is paid in.
+export function diaDoGasto(ix, l) {
+  if (!cartaoDe(ix, l.pagto)) return l.data;
+  const de = periodoDoMes(mesDoGasto(ix, l)).de;
+  return de > l.data ? de : l.data;
+}
+
 export function lancsDoMes(ix, mes) {
-  return list(ix, 'lanc').filter(l => !l.pendente && mesDe(l.data) === mes);
+  return list(ix, 'lanc').filter(l => !l.pendente && mesDoGasto(ix, l) === mes);
 }
 
 export function pendentes(ix) {
@@ -383,14 +398,16 @@ export function gastosEntre(ix, de, ate) {
   const out = [];
   for (const l of list(ix, 'lanc')) {
     if (l.pendente || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
-    if (l.data < de || l.data > ate) continue;
+    const dia = diaDoGasto(ix, l);
+    if (dia < de || dia > ate) continue;
     const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo' || catRecorrente(cm, l.catId);
-    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, grupo: fixo ? 'fixo' : 'variavel' });
+    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
     for (const x of parcelasAtivas(p)) {
-      if (x.dia < de || x.dia > ate) continue;
-      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, grupo: 'parcela' });
+      const dia = diaDoGasto(ix, { pagto: x.pagto, data: x.dia });
+      if (dia < de || dia > ate) continue;
+      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, grupo: 'parcela' });
     }
   }
   for (const r of reembolsos(ix)) if (r.data >= de && r.data <= ate) out.push(r);
@@ -609,7 +626,7 @@ export function sobraDoMes(ix, mes, hoje) {
   const ids = new Set(cartoes(ix).map(c => c.id));
   const itens = gastosEntre(ix, de, ate);
   const foraDoCartao = sum(itens.filter(i => !ids.has(i.pagto)));
-  const noCartao = sum(itens.filter(i => ids.has(i.pagto)));
+  const noCartao = sum(list(ix, 'lanc').filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa') && ids.has(l.pagto) && l.data >= de && l.data <= ate));
   // card bills: payments made this month, and what is still due this month
   const atual = hoje && mesDe(hoje) === mes;
   let faturasPagas = 0; let faturasAPagar = 0;

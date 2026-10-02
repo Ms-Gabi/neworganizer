@@ -347,9 +347,12 @@ export function lancamentos(ctx) {
   else if (catF) items = items.filter(i => i.catId === catF || cm.get(i.catId)?.pai === catF);
   const vista = ctx.state.txVista || 'dia';
   const porCat = vista === 'cat' && !catF;
-  items.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  // grouped by the day of the purchase (a card purchase sits in the month its bill is paid)
+  const diaDe = (i) => i.compra || i.data;
+  items.sort((a, b) => (diaDe(a) < diaDe(b) ? 1 : diaDe(a) > diaDe(b) ? -1 : 0));
   const byDay = new Map();
-  for (const i of items) { if (!byDay.has(i.data)) byDay.set(i.data, []); byDay.get(i.data).push(i); }
+  for (const i of items) { const d = diaDe(i); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); }
+  const deOutroMes = items.some(i => i.compra && C.periodoDoMes(mes).de > i.compra);
   const pend = C.pendentes(ix);
   const ontem = addDays(hoje, -1);
   const dia = (d) => (d === hoje ? 'Hoje' : d === ontem ? 'Ontem' : fmtDate(d));
@@ -381,7 +384,7 @@ export function lancamentos(ctx) {
       ic = i.tipo === 'aporte' ? icon('target') : icon('sprout'); key = 'guardado';
     } else {
       titulo = i.obs || c?.nome || 'Gasto';
-      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || ''].filter(Boolean).join(' · ');
+      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || '', i.compra && i.compra !== i.data ? 'na fatura deste mês' : ''].filter(Boolean).join(' · ');
       ic = catIcon(c); key = i.catId;
     }
     const q = `${titulo} ${sub}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -404,6 +407,7 @@ export function lancamentos(ctx) {
       ${pend.length ? notice(`<b>${pend.length} ${pend.length === 1 ? 'pendente' : 'pendentes'}</b> para classificar`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }) : ''}
     </div>
     ${monthPicker(mes)}
+    ${deOutroMes ? '<p class="hint" style="margin:-4px 0 8px">Compras no cartão aparecem no mês em que a fatura é paga, com a data da compra.</p>' : ''}
     ${porCat ? porCategoria(ix, cm, mes) : `<div id="tx-list">
       ${items.length ? [...byDay.entries()].map(([d, list]) => {
         const saldo = list.reduce((a, i) => a + i.sinal * i.valor, 0);

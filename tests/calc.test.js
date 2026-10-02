@@ -537,9 +537,10 @@ test('card charges pay subscriptions; the month total and what is left to pay', 
     lanc({ tipo: 'gasto', valor: 5590, data: '2026-09-12', catId: ass.id, obs: 'NETFLIX.COM', pagto: card.id }),
     lanc({ tipo: 'gasto', valor: 10000, data: '2026-09-05', catId: null, obs: 'Padaria' })];
   const ix = C.index(recs);
-  const fx = C.fixosDoMes(ix, '2026-09').itens;
-  const n = fx.find(i => i.fixo.id === net.id);
-  assert.deepEqual([n.pago, n.noCartao, n.real], [true, true, 5590], 'the card charge paid it');
+  const n = C.fixosDoMes(ix, '2026-10').itens.find(i => i.fixo.id === net.id);
+  assert.deepEqual([n.pago, n.noCartao, n.real], [true, true, 5590], 'the card charge paid it, in the month of its bill (October)');
+  const nSet = C.fixosDoMes(ix, '2026-09').itens.find(i => i.fixo.id === net.id);
+  assert.deepEqual([nSet.pago, nSet.cartao], [false, true], 'in September it is on the card, nothing to pay apart');
   const s = C.sobraDoMes(ix, '2026-09', '2026-09-15');
   assert.equal(s.gastos, 10000, 'the card purchase goes to the October bill');
   assert.equal(s.noCartao, 5590);
@@ -627,8 +628,8 @@ test('a found subscription: saved with its bill text, cancelled, or not one', ()
   const a = C.assinaturas(ix, '2026-09');
   assert.deepEqual(a.detectadas.map(d => d.nome), ['NETFLIX ENTRETENIMENTOB'], 'no longer listed as found');
   assert.deepEqual(a.registradas.map(r => r.fixo.nome), ['Claude']);
-  const i = C.fixosDoMes(ix, '2026-09').itens[0];
-  assert.deepEqual([i.pago, i.noCartao], [true, true], 'the card charge paid it, no double count');
+  const i = C.fixosDoMes(ix, '2026-10').itens[0];
+  assert.deepEqual([i.pago, i.noCartao], [true, true], 'the card charge paid it in the bill month, no double count');
   // "não é assinatura"
   assert.equal(C.assinaturas(C.index(base), '2026-09', ['netflix entretenimentob']).detectadas.length, 1);
   // cancelled: known, but not active from now on
@@ -677,7 +678,27 @@ test('a bill typed by hand matches the card text even with glued words', () => {
   const ix = C.index([ass, card, wh, luz,
     lanc({ tipo: 'gasto', valor: 9990, data: '2026-09-15', catId: ass.id, obs: 'WellhubSao PauloBRA', pagto: card.id }),
     lanc({ tipo: 'gasto', valor: 3000, data: '2026-09-16', catId: ass.id, obs: 'Luzia Doces', pagto: card.id })]);
-  const it = C.fixosDoMes(ix, '2026-09').itens;
-  assert.deepEqual([it[0].pago, it[0].cartao], [true, true], 'Wellhub found on the card');
+  const it = C.fixosDoMes(ix, '2026-10').itens;
+  assert.deepEqual([it[0].pago, it[0].cartao], [true, true], 'Wellhub found on the card, in the month its bill is paid');
   assert.deepEqual([it[1].pago, it[1].cartao], [false, false], 'short names never match by prefix (Luz is not Luzia)');
+});
+
+test('card purchases count in the month their bill is paid', async () => {
+  const Dt = await import('../js/core/dates.js');
+  Dt.setDiaCiclo(28);
+  try {
+    const cat = rec('cat', { nome: 'Lazer', grupo: 'variavel' });
+    const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+    const recs = [cat, card,
+      lanc({ tipo: 'gasto', valor: 1000, data: '2026-09-10', catId: cat.id, obs: 'Cinema', pagto: card.id }),   // bill 05/10: October
+      lanc({ tipo: 'gasto', valor: 2000, data: '2026-09-27', catId: cat.id, obs: 'Show', pagto: card.id }),     // bill 05/11: November
+      lanc({ tipo: 'gasto', valor: 500, data: '2026-09-20', catId: cat.id, obs: 'Pipoca' })];                  // Pix: September
+    const ix = C.index(recs);
+    const out = C.periodoDoMes('2026-10');
+    const itens = C.gastosEntre(ix, out.de, out.fim);
+    assert.deepEqual(itens.map(i => [i.obs, i.compra]), [['Cinema', '2026-09-10']], 'only the purchase in the October bill');
+    assert.equal(C.resumoDoMes(ix, '2026-09', '2026-10-30').total, 500, 'September keeps only the Pix');
+    assert.equal(C.resumoDoMes(ix, '2026-11', '2026-11-30').total, 2000);
+    assert.equal(C.mesDoGasto(ix, recs[3]), '2026-11');
+  } finally { Dt.setDiaCiclo(1); }
 });
