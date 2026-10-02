@@ -379,7 +379,10 @@ export function fixosDoMes(ix, mes) {
       lancs: pagos,
     };
   });
-  const avulsos = lancs.filter(l => !l.fixoId || !ids.has(l.fixoId));
+  // charges in a fixed-bill category (Academia, Moradia...) that no bill claimed are fixed costs too
+  const cmFix = catMap(ix);
+  const emCatFixa = soltos.filter(l => !usados.has(l.id) && cmFix.get(l.catId)?.grupo === 'fixo');
+  const avulsos = [...lancs.filter(l => !l.fixoId || !ids.has(l.fixoId)), ...emCatFixa];
   const mensal = sum(itens.filter(i => !i.anual)) + sum(avulsos);
   const provisao = sum(itens, i => i.provisao);
   return { itens, avulsos, mensal, provisao, total: mensal + provisao };
@@ -594,7 +597,8 @@ export function coberturaBase(ix, mes, hoje) {
   // charges in "every month" categories (on the card, no bill to mark) are recurring too
   const cm = catMap(ix);
   const ligados = new Set(fixos.itens.flatMap(i => i.lancs.map(l => l.id)));
-  const mensais = sum(lancsDoMes(ix, mes).filter(l => !l.pendente && l.tipo === 'gasto' && !l.fixoId && !ligados.has(l.id) && catRecorrente(cm, l.catId)));
+  const jaNosFixos = new Set(fixos.avulsos.map(l => l.id));
+  const mensais = sum(lancsDoMes(ix, mes).filter(l => !l.pendente && l.tipo === 'gasto' && !l.fixoId && !ligados.has(l.id) && !jaNosFixos.has(l.id) && catRecorrente(cm, l.catId)));
   const recorrente = fixos.total + parcelas.total + mensais;
   const rendas = rendasDoMes(ix, mes);
   const gastos = resumoDoMes(ix, mes, hoje).total;

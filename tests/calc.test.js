@@ -702,3 +702,18 @@ test('card purchases count in the month their bill is paid', async () => {
     assert.equal(C.mesDoGasto(ix, recs[3]), '2026-11');
   } finally { Dt.setDiaCiclo(1); }
 });
+
+test('a charge in a fixed category is a fixed cost, even without a bill registered', () => {
+  const ac = rec('cat', { nome: 'Academia e aulas', grupo: 'fixo' });
+  const lz = rec('cat', { nome: 'Lazer', grupo: 'variavel' });
+  const wh = lanc({ tipo: 'gasto', valor: 9990, data: '2026-09-15', catId: ac.id, obs: 'WellhubSao PauloBRA' });
+  const ix = C.index([ac, lz, wh, rec('base', { mes: '2026-01', valor: 650000 }), lanc({ tipo: 'gasto', valor: 3000, data: '2026-09-16', catId: lz.id, obs: 'Cinema' })]);
+  const fx = C.fixosDoMes(ix, '2026-09');
+  assert.deepEqual(fx.avulsos.map(l => l.id), [wh.id]);
+  assert.equal(fx.total, 9990);
+  assert.equal(C.coberturaBase(ix, '2026-09', '2026-09-30').recorrente, 9990, 'counted once in recurring costs');
+  // once turned into a bill, the charge pays it and is no longer loose
+  const fixo = rec('fixo', { nome: 'Wellhubsao Paulobra', catId: ac.id, valorPrevisto: 9990, diaVenc: 15, desde: '2026-09', cobranca: 'wellhubsao paulobra' });
+  const fx2 = C.fixosDoMes(C.index([ac, lz, wh, fixo]), '2026-09');
+  assert.deepEqual([fx2.avulsos.length, fx2.itens[0].pago, fx2.total], [0, true, 9990]);
+});
