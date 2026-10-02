@@ -885,6 +885,18 @@ export function fixosScreen(ctx) {
         ${base > 0 ? `<div class="row between small" style="margin-top:4px"><span class="ink2">do salário</span><span class="${fx.total > base ? 'bad' : ''}">${pct(Math.round((fx.total * TOTAL_BPS) / base))}</span></div>` : ''}
         <div class="btns" style="margin-top:6px"><button class="link" data-act="novofixo">${icon('plus')} Conta fixa</button><button class="link" data-act="novaassinatura">${icon('plus')} Assinatura</button></div>
       </div>
+      ${(() => {
+        // bills that do not count this month (ended, cancelled, or starting later) and charges marked "não é assinatura"
+        const fora = (ix.fixo || []).filter(f => !f.arquivado && ((f.ate && f.ate < mes) || (f.desde && f.desde > mes)));
+        const ocultas = D.settings().naoAssinaturas || [];
+        if (!fora.length && !ocultas.length) return '';
+        return `<div class="card">
+          <div class="card-title"><h3>Fora deste mês</h3></div>
+          <p class="small ink2" style="margin:0 0 6px">Encerradas, canceladas ou que começam depois. Não contam neste mês.</p>
+          <div class="list">${fora.map(f => `<div class="item"><button class="grow" data-act="editfixo" data-id="${f.id}" style="border:0;background:none;text-align:left;padding:0"><div class="t">${esc(f.nome)}</div><div class="s">${f.ate && f.ate < mes ? `encerrada em ${esc(fmtMonthShort(f.ate))}` : `começa em ${esc(fmtMonthShort(f.desde))}`} · ${esc(fmtMoney(f.valorPrevisto || 0))}</div></button>${f.ate && f.ate < mes ? `<button class="btn small outline" data-act="reativarfixo" data-id="${f.id}">Reativar</button>` : ''}</div>`).join('')}
+          ${ocultas.map(k => `<div class="item"><div class="grow"><div class="t">${esc(k.replace(/^cat:.*/, 'Cobrança de categoria'))}</div><div class="s">marcada como "não é assinatura"</div></div><button class="btn small outline" data-act="desocultar" data-chave="${esc(k)}">Desfazer</button></div>`).join('')}</div>
+        </div>`;
+      })()}
     </div>`;
   return { html };
 }
