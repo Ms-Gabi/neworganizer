@@ -407,7 +407,7 @@ export function setupStep(ctx, step) {
       html: `<div class="stack" style="padding-top:36px">${dots}
         <h1 class="h1">Contas fixas e assinaturas</h1>
         <p class="ink2">O que cai todo mês: aluguel, luz, internet, celular, academia, streaming, apps...</p>
-        ${fx.length ? `<div class="card tight"><div class="list">${fx.map(f => `<button class="item" data-act="editfixo" data-id="${f.id}"><div class="icirc sm ${f.assinatura ? 'ic-c3' : ''}">${f.assinatura ? icon('repeat') : catIcon(D.get(f.catId))}</div><div class="grow"><div class="t">${esc(f.nome)}</div><div class="s">dia ${f.diaVenc || '?'}${f.assinatura ? ' · assinatura' : ''}</div></div><div class="amt">${money(C.previstoDoFixo(f, thisMonth()))}</div></button>`).join('')}</div></div>` : ''}
+        ${fx.length ? `<div class="card tight"><div class="list">${fx.map(f => `<button class="item" data-act="editfixo" data-id="${f.id}"><div class="icirc sm ${f.assinatura ? 'ic-c3' : ''}">${f.assinatura ? icon('repeat') : catIcon(D.get(f.catId))}</div><div class="grow"><div class="t">${esc(f.nome)}</div><div class="s">dia ${f.diaVenc || '?'}${f.assinatura ? ' · assinatura' : ''}</div></div><div class="amt">${money(C.previstoDoFixo(f, thisMonth(), ix))}</div></button>`).join('')}</div></div>` : ''}
         <div class="btns"><button class="btn outline small" data-act="novofixo">${icon('plus')} Conta fixa</button><button class="btn outline small" data-act="novaassinatura">${icon('plus')} Assinatura</button></div>
         ${proximosMesesCard(ix, hoje, { meses: 6 })}
         ${cont()}

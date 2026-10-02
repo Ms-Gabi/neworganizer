@@ -272,7 +272,21 @@ export const porDiaria = (f) => Array.isArray(f.diasSemana) && f.diasSemana.leng
 // One payment for a month of diárias: "depois" pays last month's (in the next
 // month), "fim" pays this month's (at the end of it).
 export const mesDasDiarias = (f, mes) => (f.depois ? addMonths(mes, -1) : mes);
-export const previstoDoFixo = (f, mes) => (porDiaria(f) ? datasDaDiaria(f, mesDasDiarias(f, mes)).length * f.valorVez : (f.valorPrevisto || 0));
+export const previstoDoFixo = (f, mes, ix = null) => (porDiaria(f) ? datasDaDiaria(f, mesDasDiarias(f, mes)).length * f.valorVez
+  : f.varia && ix ? mediaDoFixo(ix, f, mes) : (f.valorPrevisto || 0));
+
+// A bill that changes every month (light, water): expect the average of the
+// last 3 months paid before this one; the typed value until there are any.
+export function mediaDoFixo(ix, f, mes) {
+  const porMes = new Map();
+  for (const l of list(ix, 'lanc')) {
+    if (l.pendente || l.fixoId !== f.id || l.tipo !== 'fixa') continue;
+    const m = mesDe(l.data);
+    if (m < mes) porMes.set(m, (porMes.get(m) || 0) + l.valor);
+  }
+  const ultimos = [...porMes.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 3).map(([, v]) => v);
+  return ultimos.length ? Math.round(sum(ultimos, v => v) / ultimos.length) : (f.valorPrevisto || 0);
+}
 
 // Same name, allowing the extra words bills add ("NETFLIX.COM" is Netflix).
 const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `));
@@ -342,8 +356,8 @@ export function fixosDoMes(ix, mes) {
     }
     return {
       // charged on the card: the card bill pays it, it is never paid apart
-      fixo: f, anual, venceEsteMes, previsto: f.valorPrevisto || 0, real, pago: real != null, noCartao: !!cobranca, cartao: !porDiaria(f) && cartao(f),
-      valor: real != null ? real : (f.valorPrevisto || 0),
+      fixo: f, anual, venceEsteMes, previsto: f.varia ? mediaDoFixo(ix, f, mes) : (f.valorPrevisto || 0), real, pago: real != null, noCartao: !!cobranca, varia: !!f.varia, cartao: !porDiaria(f) && cartao(f),
+      valor: real != null ? real : (f.varia ? mediaDoFixo(ix, f, mes) : (f.valorPrevisto || 0)),
       provisao: anual ? Math.round((f.valorPrevisto || 0) / 12) : 0,
       lancs: pagos,
     };
@@ -632,7 +646,7 @@ export function aPagarDoMes(ix, mes, hoje) {
     const porVez = i.vezes != null && !i.depois;
     out.push({
       tipo: 'fixo', id: i.fixo.id, nome: i.fixo.nome, fixo: i.fixo, falta,
-      valor: porVez ? i.fixo.valorVez : falta,
+      valor: porVez ? i.fixo.valorVez : falta, varia: !!i.varia,
       vence: porVez ? (datasDaDiaria(i.fixo, mes)[i.pagas] || null) : diaDoMes(mes, i.fixo.diaVenc || 1),
       porVez, pagas: i.pagas, vezes: i.vezes, ref: i.ref || null,
     });

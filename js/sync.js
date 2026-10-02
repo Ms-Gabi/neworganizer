@@ -137,7 +137,7 @@ export function tabelas(ix, hoje) {
     }
   }
 
-  const fixos = C.fixosAtivos(ix, mes0).map(f => [f.nome, cm.get(f.catId)?.nome || '', C.previstoDoFixo(f, mes0), f.diaVenc || '', f.assinatura ? 'Sim' : 'Não', f.anual ? 'Sim' : 'Não']);
+  const fixos = C.fixosAtivos(ix, mes0).map(f => [f.nome, cm.get(f.catId)?.nome || '', C.previstoDoFixo(f, mes0, ix), f.diaVenc || '', f.assinatura ? 'Sim' : 'Não', f.anual ? 'Sim' : 'Não']);
   const metas = (ix.meta || []).map(m => { const p = C.metaProgresso(ix, m, mes0); return [m.nome, m.alvo || 0, p.guardado, p.falta, m.prazo || '', m.arquivada ? 'Concluída' : 'Ativa']; });
   const cartoes = (ix.pagto || []).map(p => [p.nome, PAGTO_TIPO[p.tipo] || p.tipo, p.fechamento || '', p.vencimento || '']);
 

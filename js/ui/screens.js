@@ -162,8 +162,8 @@ export function inicio(ctx) {
         return `<div class="item">
           <button class="grow" data-act="${x.tipo === 'fatura' ? 'pagarfatura' : 'pagar'}" data-id="${x.id}" ${x.tipo === 'fatura' ? `data-vence="${x.vence}"` : ''} style="border:0;background:none;text-align:left;padding:0">
             <div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button>
-          <div class="amt">${money(x.valor)}</div>
-          <button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paid</button>
+          <div class="amt">${x.varia ? '~' : ''}${money(x.valor)}</div>
+          ${x.varia ? `<button class="btn small" data-act="pagar" data-id="${x.id}">Paid</button>` : `<button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paid</button>`}
         </div>`;
       }).join('')}</div>
       ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills due this month are already in the Total. Paying one moves it from still to pay to spent.</div>' : ''}
@@ -868,7 +868,7 @@ export function fixosScreen(ctx) {
             : diaria
             ? `${i.pagas} de ${i.vezes} diárias pagas · ${i.vezes} × ${esc(fmtMoney(i.fixo.valorVez))} = ${esc(fmtMoney(i.previsto))}`
             : i.cartao && !i.pago ? `${esc(fmtMoney(i.previsto))} · vem na fatura do cartão, não precisa marcar`
-            : i.pago ? `veio ${esc(fmtMoney(i.real))}${diff ? ` (${diff > 0 ? '+' : ''}${esc(fmtMoney(diff))})` : ''}` : i.anual ? `${esc(fmtMoney(i.previsto))} por ano · ${esc(fmtMoney(i.provisao))}/mês` : `esperado ${esc(fmtMoney(i.previsto))}`;
+            : i.pago ? `veio ${esc(fmtMoney(i.real))}${diff ? ` (${diff > 0 ? '+' : ''}${esc(fmtMoney(diff))})` : ''}` : i.anual ? `${esc(fmtMoney(i.previsto))} por ano · ${esc(fmtMoney(i.provisao))}/mês` : i.varia ? `esperado ~${esc(fmtMoney(i.previsto))} (média dos últimos meses)` : `esperado ${esc(fmtMoney(i.previsto))}`;
           const acao = i.pago && i.lancs.length ? 'edit' : i.cartao ? 'editfixo' : 'pagar';
           const alvo = acao === 'edit' ? i.lancs[i.lancs.length - 1].id : i.fixo.id;
           return `<div class="item">
