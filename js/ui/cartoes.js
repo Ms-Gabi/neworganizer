@@ -439,7 +439,7 @@ export function planilhaPassos(s) {
       <details class="guia"><summary>${icon('refresh')} Atualizar o script da planilha</summary>
         <ol class="small ink2">
           <li>Toque em <b>Copiar código do Apps Script</b> abaixo.</li>
-          <li>Na planilha: <b>Extensões → Apps Script</b>. Apague tudo, cole e salve. O código tem cerca de 300 linhas e termina em <code>'Não consegui abrir o site da nota.'</code>.</li>
+          <li>Na planilha: <b>Extensões → Apps Script</b>. Apague tudo, cole e salve. O código tem cerca de 300 linhas; perto do fim aparece <code>Não consegui abrir o site da nota</code>, seguido de duas linhas com <code>}</code>.</li>
           <li><b>Implantar → Gerenciar implantações</b> → lápis → Versão: <b>Nova versão</b> → <b>Implantar</b>. O link continua o mesmo.</li>
         </ol>
         <button class="btn outline small" data-act="copiarcodigo">${icon('download')} Copiar código do Apps Script</button>
