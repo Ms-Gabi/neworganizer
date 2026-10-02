@@ -123,6 +123,10 @@ test('receipt pages: only with the main code, only from .gov.br', () => {
   assert.deepEqual(post({ segredo: SEG, acao: 'nfce', url }), { ok: true, html: '<div id="u20">MERCADO</div>' });
   assert.equal(post({ segredo: SEG, acao: 'nfce', url: 'https://evil.com/?gov.br/' }).ok, false);
   assert.equal(post({ segredo: SEG, acao: 'nfce', url: url.replace('p=', 'q=') }).ok, false, 'error pages are reported');
+  // the real reason comes back, without the address
+  const caiu = 'https://www.fazenda.rj.gov.br/x?p=1';
+  const { post: post2 } = loadScript(SEG, { paginas: { [caiu]: new Error('Address unavailable: ' + caiu) } });
+  assert.equal(post2({ segredo: SEG, acao: 'nfce', url: caiu }).erro, 'Não consegui abrir o site da nota (Address unavailable: ).');
   assert.deepEqual(gmail.buscas, [url, url.replace('p=', 'q=')], 'nothing else is ever fetched');
 });
 

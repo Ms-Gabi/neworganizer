@@ -58,6 +58,7 @@ export function loadScript(segredo, { captura = '', emails = [], paginas = {} } 
       fetch: (u) => {
         gmail.buscas = (gmail.buscas || []).concat(u);
         const html = paginas[u];
+        if (html instanceof Error) throw html;
         return { getResponseCode: () => (html == null ? 404 : 200), getContentText: () => html || '' };
       },
     },

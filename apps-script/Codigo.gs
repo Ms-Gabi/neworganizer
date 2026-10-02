@@ -310,6 +310,8 @@ function buscarNota(url) {
     if (status >= 400) return { ok: false, erro: 'O site da nota respondeu com erro ' + status + '. Tente de novo mais tarde.' };
     return { ok: true, html: r.getContentText().slice(0, 600000) };
   } catch (err) {
-    return { ok: false, erro: 'Não consegui abrir o site da nota.' };
+    // the real reason (no permission yet, site blocked, timeout), to know what to fix
+    const motivo = String((err && err.message) || err).replace(/https?:\/\/\S+/g, '').slice(0, 160);
+    return { ok: false, erro: 'Não consegui abrir o site da nota (' + motivo + ').' };
   }
 }
