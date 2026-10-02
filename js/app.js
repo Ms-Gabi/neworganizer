@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.9.15';
+const VERSION = '0.9.16';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -60,11 +60,14 @@ function parseHash() {
 }
 
 let lastRoute = '';
+let telaAtual = '';
 function render() {
   const s = D.settings();
   setDiaCiclo(s.diaSalario || 1);
   document.body.classList.toggle('ocultar', !!s.ocultar);
   const route = parseHash();
+  // a month picked on one screen never follows to another: each screen opens on this month
+  if (route.name !== telaAtual) { if (telaAtual) state.mes = null; telaAtual = route.name; }
   if (s.iniciado) state.setup = 'intro';
   const locked = s.iniciado && Lock.estaBloqueado(s.bloqueio);
   const key = `${s.iniciado}/${locked}/${route.name}/${route.id || ''}`;
