@@ -668,3 +668,16 @@ test('a bill that varies: expected is the average of the last 3 months paid', ()
   assert.equal(C.aPagarDoMes(ix, '2026-10', '2026-10-02')[0].valor, 25000);
   assert.equal(C.fixosDoMes(ix, '2026-09').itens[0].real, 30000, 'the real amount when paid');
 });
+
+test('a bill typed by hand matches the card text even with glued words', () => {
+  const ass = rec('cat', { nome: 'Academia e aulas', grupo: 'fixo' });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+  const wh = rec('fixo', { nome: 'Wellhub', catId: ass.id, assinatura: true, valorPrevisto: 9990, diaVenc: 15, desde: '2026-09' });
+  const luz = rec('fixo', { nome: 'Luz', catId: ass.id, valorPrevisto: 20000, diaVenc: 10, desde: '2026-09' });
+  const ix = C.index([ass, card, wh, luz,
+    lanc({ tipo: 'gasto', valor: 9990, data: '2026-09-15', catId: ass.id, obs: 'WellhubSao PauloBRA', pagto: card.id }),
+    lanc({ tipo: 'gasto', valor: 3000, data: '2026-09-16', catId: ass.id, obs: 'Luzia Doces', pagto: card.id })]);
+  const it = C.fixosDoMes(ix, '2026-09').itens;
+  assert.deepEqual([it[0].pago, it[0].cartao], [true, true], 'Wellhub found on the card');
+  assert.deepEqual([it[1].pago, it[1].cartao], [false, false], 'short names never match by prefix (Luz is not Luzia)');
+});
