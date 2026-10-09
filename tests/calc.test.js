@@ -717,3 +717,28 @@ test('a charge in a fixed category is a fixed cost, even without a bill register
   const fx2 = C.fixosDoMes(C.index([ac, lz, wh, fixo]), '2026-09');
   assert.deepEqual([fx2.avulsos.length, fx2.itens[0].pago, fx2.total], [0, true, 9990]);
 });
+
+test('a cost paid with the emergency fund: a real cost, out of the fund, never out of the salary', () => {
+  const carro = rec('cat', { nome: 'Consertos', grupo: 'variavel' });
+  const reserva = rec('meta', { nome: 'Reserva de emergência', alvo: 2000000 });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+  const base = [carro, reserva, card, rec('base', { mes: '2026-01', valor: 650000 }),
+    lanc({ tipo: 'aporte', valor: 1000000, data: '2026-10-01', metaId: reserva.id, inicial: true })];
+  // the starting balance was saved before: it never comes out of this month's salary
+  let s = C.sobraDoMes(C.index(base), '2026-10', '2026-10-09');
+  assert.deepEqual([s.guardado, s.sobra], [0, 650000]);
+  // paid by Pix from the fund
+  const pix = lanc({ tipo: 'gasto', valor: 250000, data: '2026-10-05', catId: carro.id, obs: 'Mecânico', daMeta: reserva.id });
+  let ix = C.index([...base, pix]);
+  s = C.sobraDoMes(ix, '2026-10', '2026-10-09');
+  assert.deepEqual([s.gastos, s.sobra, s.daReserva], [0, 650000, 250000]);
+  assert.equal(C.resumoDoMes(ix, '2026-10', '2026-10-09').total, 250000, 'still a real cost in the month');
+  const p = C.metaProgresso(ix, reserva, '2026-10');
+  assert.deepEqual([p.guardado, p.usado], [750000, 250000]);
+  // on the card: the part of the bill it covers does not come out of the salary either
+  const peca = lanc({ tipo: 'gasto', valor: 80000, data: '2026-09-20', catId: carro.id, obs: 'Peça', pagto: card.id, daMeta: reserva.id });
+  const outra = lanc({ tipo: 'gasto', valor: 20000, data: '2026-09-21', catId: carro.id, obs: 'Lanche', pagto: card.id });
+  ix = C.index([...base, peca, outra]);
+  s = C.sobraDoMes(ix, '2026-10', '2026-10-01');
+  assert.equal(s.faturasAPagar, 20000, 'bill of 05/10: R$ 1.000, R$ 800 from the fund');
+});

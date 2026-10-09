@@ -143,12 +143,12 @@ export async function garantirGrupos() {
 // later) are untrusted: check every field the screens rely on.
 const KINDS = new Set(['cat', 'lanc', 'parc', 'renda', 'base', 'plano', 'fixo', 'meta', 'pagto', 'pagfat', 'faturaInicial']);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
-const REFS = ['catId', 'fixoId', 'metaId', 'pagto', 'pai'];
+const REFS = ['catId', 'fixoId', 'metaId', 'pagto', 'pai', 'daMeta'];
 const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'curtir', 'n', 'diaVenc', 'mesVenc', 'fechamento', 'vencimento', 'ordem', 'freelaGuardar', 'guardarMensal', 'jaPagas', 'valorVez'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo', 'cobranca'];
-const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente', 'depois', 'fim', 'varia'];
+const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente', 'depois', 'fim', 'varia', 'inicial'];
 
 export function validRec(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;

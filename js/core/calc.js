@@ -404,13 +404,13 @@ export function gastosEntre(ix, de, ate) {
     const dia = diaDoGasto(ix, l);
     if (dia < de || dia > ate) continue;
     const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo' || catRecorrente(cm, l.catId);
-    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, grupo: fixo ? 'fixo' : 'variavel' });
+    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, daMeta: l.daMeta || null, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
     for (const x of parcelasAtivas(p)) {
       const dia = diaDoGasto(ix, { pagto: x.pagto, data: x.dia });
       if (dia < de || dia > ate) continue;
-      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, grupo: 'parcela' });
+      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, daMeta: p.daMeta || null, grupo: 'parcela' });
     }
   }
   for (const r of reembolsos(ix)) if (r.data >= de && r.data <= ate) out.push(r);
@@ -445,7 +445,7 @@ export function resumoEntre(ix, de, ate) {
   const dias = Math.max(1, daysBetween(de, ate) + 1);
   const rendas = rendasEntre(ix, de, ate);
   const lancs = list(ix, 'lanc').filter(l => !l.pendente && l.data >= de && l.data <= ate);
-  const guardado = sum(lancs.filter(l => l.tipo === 'invest' || l.tipo === 'aporte'));
+  const guardado = sum(lancs.filter(l => (l.tipo === 'invest' || l.tipo === 'aporte') && !l.inicial));
   const porCat = new Map();
   for (const i of itens) porCat.set(i.catId || null, (porCat.get(i.catId || null) || 0) + i.valor);
   return {
@@ -629,22 +629,30 @@ export function sobraDoMes(ix, mes, hoje) {
   const { de, ate, fim } = periodoDoMes(mes, hoje);
   const ids = new Set(cartoes(ix).map(c => c.id));
   const itens = gastosEntre(ix, de, ate);
-  const foraDoCartao = sum(itens.filter(i => !ids.has(i.pagto)));
-  const noCartao = sum(list(ix, 'lanc').filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa') && ids.has(l.pagto) && l.data >= de && l.data <= ate));
+  // paid with saved money (the emergency fund): a real cost, but never out of the salary
+  const daReserva = sum(itens.filter(i => i.daMeta));
+  const foraDoCartao = sum(itens.filter(i => !ids.has(i.pagto) && !i.daMeta));
+  const noCartao = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.daMeta && (l.tipo === 'gasto' || l.tipo === 'fixa') && ids.has(l.pagto) && l.data >= de && l.data <= ate));
   // card bills: payments made this month, and what is still due this month
   const atual = hoje && mesDe(hoje) === mes;
   let faturasPagas = 0; let faturasAPagar = 0;
   for (const c of cartoes(ix)) {
     for (const f of faturasDoCartao(ix, c, hoje || fim)) {
-      faturasPagas += sum(f.pagamentos.filter(pg => mesDe(pg.data) === mes), pg => pg.valor);
-      if (f.falta > 0 && (mesDe(f.vence) === mes || (atual && f.vence < de))) faturasAPagar += f.falta;
+      // the part of the bill covered by saved money does not come out of the salary
+      let reserva = sum(f.itens.filter(it => ix.byId.get(it.id)?.daMeta));
+      const aPagar = f.falta > 0 && (mesDe(f.vence) === mes || (atual && f.vence < de)) ? f.falta : 0;
+      const tiraA = Math.min(reserva, aPagar);
+      faturasAPagar += aPagar - tiraA;
+      reserva -= tiraA;
+      const pagos = sum(f.pagamentos.filter(pg => mesDe(pg.data) === mes), pg => pg.valor);
+      faturasPagas += pagos - Math.min(reserva, pagos);
     }
   }
   const aVirFixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.pago && !i.cartao && (!i.anual || i.venceEsteMes)), i => Math.max(0, i.previsto - (i.real || 0)));
   // installments off the card (boleto, carnê) due later this month
-  const parcAVir = atual && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto))) : 0;
+  const parcAVir = atual && hoje < fim ? sum(gastosEntre(ix, addDays(hoje, 1), fim).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto) && !i.daMeta)) : 0;
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
-  const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
+  const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && !l.inicial && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
   const gastos = foraDoCartao + faturasPagas;
   const aVir = aVirFixos + parcAVir + faturasAPagar;
   const total = gastos + aVir;
@@ -652,7 +660,7 @@ export function sobraDoMes(ix, mes, hoje) {
   return {
     // what I have now (came in − went out), and what is left once the bills still to come are paid
     salario, recebido: rendas.base > 0, gastos, aVir, total, guardado, tenho: salario - gastos - guardado, sobra: salario - usado,
-    faturasPagas, faturasAPagar, noCartao,
+    faturasPagas, faturasAPagar, noCartao, daReserva,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
   };
@@ -742,7 +750,7 @@ export function orcamentoDoMes(ix, mes, hoje) {
 
 export function guardadoExtras(ix, mes) {
   const cm = catMap(ix);
-  const guardado = sum(lancsDoMes(ix, mes).filter(l => l.tipo === 'invest' || l.tipo === 'aporte'));
+  const guardado = sum(lancsDoMes(ix, mes).filter(l => (l.tipo === 'invest' || l.tipo === 'aporte') && !l.inicial));
   const porCat = new Map();
   let extras = 0;
   const { de, ate } = periodoDoMes(mes);
@@ -757,7 +765,11 @@ export function guardadoExtras(ix, mes) {
 
 export function metaProgresso(ix, meta, hojeMes) {
   const aportes = list(ix, 'lanc').filter(l => l.tipo === 'aporte' && l.metaId === meta.id && !l.pendente);
-  const guardado = sum(aportes);
+  // expenses paid with this goal's money (the car broke down: paid with the emergency fund)
+  const usos = [...list(ix, 'lanc').filter(l => !l.pendente && l.daMeta === meta.id), ...list(ix, 'parc').filter(p => p.daMeta === meta.id).map(p => ({ ...p, valor: p.valorTotal }))]
+    .sort((a, b) => (a.data < b.data ? 1 : -1));
+  const usado = sum(usos);
+  const guardado = sum(aportes) - usado;
   const falta = Math.max(0, (meta.alvo || 0) - guardado);
   let porMes = null;
   if (meta.prazo && falta > 0 && hojeMes) {
@@ -769,7 +781,7 @@ export function metaProgresso(ix, meta, hojeMes) {
   const pct = meta.alvo ? Math.min(TOTAL_BPS, Math.round((guardado * TOTAL_BPS) / meta.alvo)) : 0;
   const porMesHist = new Map();
   for (const l of aportes) porMesHist.set(mesDe(l.data), (porMesHist.get(mesDe(l.data)) || 0) + l.valor);
-  return { guardado, falta, pct, porMes, porMesHist, aportes };
+  return { guardado, falta, pct, porMes, porMesHist, aportes, usos, usado };
 }
 
 // Which card bill a purchase date falls into.
