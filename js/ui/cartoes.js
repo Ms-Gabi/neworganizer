@@ -56,12 +56,70 @@ export function cartoesScreen() {
         <div class="small ink2">Tudo que ainda falta pagar nos cartões, contando as parcelas que vão cair nos próximos meses.</div>
         ${r.atrasado ? `<div class="small bad" style="margin-top:6px">${money(r.atrasado)} de faturas que já venceram.</div>` : ''}
       </div>
+      ${C.cartoes(ix).length ? tetoCard(ix, hoje) : ''}
       ${semDias.length ? notice(`Informe o dia que fecha e o dia que vence de <b>${esc(semDias.map(p => p.nome).join(', '))}</b>.`, { ic: 'card', kind: 'warn', act: 'editcartao', data: `data-id="${semDias[0].id}"` }) : ''}
       ${cards || `<div class="card lock">${icon('card')}<p class="small">Nenhum cartão ainda. Cadastre com o dia que fecha e o dia que vence (só um apelido, nunca o número).</p><button class="btn small" data-act="novocartao">${icon('plus')} Cartão</button></div>`}
       ${parcelamentosCard(ativos)}
       ${proximosMesesCard(ix, hoje)}
     </div>`;
   return { html };
+}
+
+// ================================================================ card ceiling
+
+// The diagnosis comes first: the ceiling opens when it ends (or if there is none).
+export function diagDoTeto(hoje = today()) {
+  return C.diagnostico(D.settings().diagnosticoInicio, hoje);
+}
+
+function tetoCard(ix, hoje) {
+  const d = diagDoTeto(hoje);
+  const liberado = !d || d.concluido;
+  const t = C.tetoDoCartao(ix, hoje, liberado ? D.settings().tetoCartao : 0);
+  const fut = C.faturasComprometidas(ix, hoje, 3).filter(f => f.total > 0);
+  const linha = (rot, v, extra = '') => v ? `<div class="kv"><span>${rot}${extra}</span><span>${money(v)}</span></div>` : '';
+  return `<div class="card">
+    <div class="card-title"><h3>Teto do cartão</h3>${liberado ? `<button class="link" data-act="tetocartao">${icon('edit')} ${t.teto ? 'Mudar' : 'Definir'}</button>` : ''}</div>
+    <div class="small ink2" style="margin:0 0 8px">Próxima fatura até agora${t.vence ? ` (fecha ${esc(fmtDateShort(t.fecha))}, vence ${esc(fmtDateShort(t.vence))})` : ''}:</div>
+    <div class="mid">${money(t.total)}${t.teto ? `<span class="small muted"> de ${money(t.teto)}</span>` : ''}</div>
+    ${t.teto ? `<div style="margin:10px 0 6px">${bar(t.total, t.teto, { lg: true })}</div>
+      <div class="small ${t.alerta === 'passou' ? 'bad' : t.alerta === 'perto' ? 'warn' : 'good'}">${t.livre >= 0 ? `Ainda dá para gastar ${money(t.livre)} no cartão até o fechamento.` : `Passou ${money(-t.livre)} do teto.`}</div>` : ''}
+    <div class="stack-sm" style="margin-top:10px">
+      ${linha('Compras', t.compras)}${linha('Parcelas', t.parcelas)}${linha('Recorrentes que ainda vão cair', t.recorrentes)}${t.faltam.length ? `<div class="hint" style="margin-top:-4px">${esc(t.faltam.map(f => f.nome).join(', '))}</div>` : ''}
+    </div>
+    ${fut.length ? `<div class="small muted" style="margin-top:10px">Já comprometido nas próximas, antes de qualquer compra nova (parcelas + recorrentes):</div>
+      <div class="chips" style="margin-top:6px">${fut.map(f => `<span class="chip">${esc(fmtMonthShort(f.mes))} <b class="num">${esc(fmtMoney(f.total, { short: true }))}</b></span>`).join('')}</div>` : ''}
+    ${liberado ? (t.teto ? '' : '<p class="small ink2" style="margin:8px 0 0">Defina um teto: o máximo que você quer que venha na fatura.</p>')
+      : `<p class="small ink2" style="margin:8px 0 0">${icon('lock')} O teto libera no fim do diagnóstico, em ${esc(fmtDate(C.diagnostico(D.settings().diagnosticoInicio, hoje).fim))}. Primeiro entender, depois planejar.</p>`}
+  </div>`;
+}
+
+export function tetoSheet() {
+  const ix = D.ix();
+  const d = diagDoTeto();
+  const sugestao = d ? C.sugerirTeto(ix, d.inicio, d.fim) : 0;
+  const atual = D.settings().tetoCartao || 0;
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">Teto do cartão</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="tt">
+      <p class="small ink2" style="margin:0">O máximo que você quer que venha na fatura do mês, somando todos os cartões: compras, parcelas e recorrentes (academia, assinaturas).</p>
+      ${moneyInput('tt-v', atual || sugestao || null, { autofocus: true })}
+      ${sugestao ? `<div class="small ink2">Sugestão pelo diagnóstico: <b>${money(sugestao)}</b> (o que foi no cartão em 30 dias, com os extras 15% mais baixos).</div>` : ''}
+      <button class="btn" type="submit">Salvar</button>
+      ${atual ? '<button class="btn ghost" type="button" data-tirar>Tirar o teto</button>' : ''}
+    </form>`);
+  sheet.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-x]')) return closeSheet();
+    if (e.target.closest('[data-tirar]')) { await D.saveSettings({ tetoCartao: 0 }); closeSheet(); toast('Teto tirado'); }
+  });
+  $('#tt', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = parseMoney($('#tt-v', sheet).value) || 0;
+    if (v <= 0) return;
+    await D.saveSettings({ tetoCartao: v });
+    closeSheet();
+    toast('Teto salvo');
+  });
 }
 
 // Where the next installment is: the closed bill still to pay, the open one...

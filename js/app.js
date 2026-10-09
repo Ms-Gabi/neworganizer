@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.11.1';
+const VERSION = '0.12.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -187,6 +187,7 @@ const ACTIONS = {
     // straight to the form, to fix the name the bill gave it ("Wellhubsao Paulobra" -> "Wellhub")
     F.fixoForm(ctx, f);
   },
+  tetocartao: () => K.tetoSheet(),
   reativarfixo: async (d) => {
     const f = D.get(d.id);
     if (!f) return;

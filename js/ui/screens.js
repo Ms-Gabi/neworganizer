@@ -176,6 +176,13 @@ export function inicio(ctx) {
     .sort((a, b) => (a.vence < b.vence ? -1 : 1))[0];
 
   const avisos = [];
+  // card ceiling: warn from 80%
+  const tetoV = D.settings().tetoCartao || 0;
+  const dTeto = C.diagnostico(D.settings().diagnosticoInicio, hoje);
+  if (p === 'mes' && tetoV > 0 && (!dTeto || dTeto.concluido)) {
+    const t = C.tetoDoCartao(ix, hoje, tetoV);
+    if (t.alerta) avisos.push(notice(t.alerta === 'passou' ? `<b>Card ceiling passed</b> by ${money(-t.livre)}: the next bill is already ${money(t.total)}.` : `<b>Card ceiling at ${esc(fmtPct(t.pct))}</b>: ${money(t.livre)} left until the bill closes.`, { ic: 'card', kind: t.alerta === 'passou' ? 'bad' : 'warn', act: 'go', data: 'data-to="#/cartoes"' }));
+  }
   const repetidos = p === 'mes' ? C.pagamentosRepetidos(ix, mes) : [];
   if (repetidos.length) avisos.push(notice(`<b>${repetidos.length} card ${repetidos.length === 1 ? 'subscription' : 'subscriptions'} also marked paid</b> (${money(repetidos.reduce((a, l) => a + l.valor, 0))}). The card bill already pays them. <b>Tap to remove the duplicates.</b>`, { ic: 'alert', kind: 'warn', act: 'apagarrepetidos' }));
   const pend = C.pendentes(ix);
