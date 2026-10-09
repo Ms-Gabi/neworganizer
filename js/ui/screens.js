@@ -142,6 +142,7 @@ export function inicio(ctx) {
         <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
         <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
         ${sm.faturasPagas || sm.faturasAPagar ? `<div class="small ink2" style="margin-top:4px">Card bills this month: ${money(sm.faturasPagas + sm.faturasAPagar)}${sm.faturasAPagar ? ` (${money(sm.faturasAPagar)} still to pay)` : ' (paid)'}</div>` : ''}
+        ${sm.daReserva ? `<div class="small ink2" style="margin-top:4px">${money(sm.daReserva)} paid with saved money this month: it came out of your goals, not the salary.</div>` : ''}
         ${sm.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(sm.noCartao)} bought on the card this month: it comes out when that bill is paid.</div>` : ''}
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
@@ -384,7 +385,7 @@ export function lancamentos(ctx) {
       ic = i.tipo === 'aporte' ? icon('target') : icon('sprout'); key = 'guardado';
     } else {
       titulo = i.obs || c?.nome || 'Gasto';
-      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || '', i.compra && i.compra !== i.data ? 'na fatura deste mês' : ''].filter(Boolean).join(' · ');
+      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || '', i.compra && i.compra !== i.data ? 'na fatura deste mês' : '', i.daMeta ? `da meta ${D.get(i.daMeta)?.nome || ''}` : ''].filter(Boolean).join(' · ');
       ic = catIcon(c); key = i.catId;
     }
     const q = `${titulo} ${sub}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -564,6 +565,8 @@ export function metaScreen(ctx, id) {
       </div>
       ${p.aportes.length ? `<div class="card"><div class="card-title"><h3>Aportes</h3></div><div class="list">${p.aportes.slice().sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12).map(a => `
         <button class="item" data-act="edit" data-id="${a.id}"><div class="grow"><div class="t">${esc(fmtDate(a.data))}</div><div class="s">${a.voluntario ? 'do freela' : esc(a.obs || '')}</div></div><div class="amt">${money(a.valor)}</div></button>`).join('')}</div></div>` : ''}
+      ${p.usos.length ? `<div class="card"><div class="card-title"><h3>Usado</h3><span class="small ink2">${money(p.usado)}</span></div><div class="list">${p.usos.slice(0, 12).map(u => `
+        <button class="item" data-act="edit" data-id="${u.id}"><div class="grow"><div class="t">${esc(u.obs || D.get(u.catId)?.nome || 'Gasto')}</div><div class="s">${esc(fmtDate(u.data))} · ${esc(D.get(u.catId)?.nome || '')}</div></div><div class="amt">- ${money(u.valor)}</div></button>`).join('')}</div></div>` : ''}
       <button class="btn" data-act="aportar" data-id="${m.id}">Adicionar valor</button>
     </div>`;
   return { html };

@@ -87,6 +87,7 @@ export function quickAdd(ctx, preset = {}) {
     data: editing?.data || preset.data || today(),
     pagto: editing?.pagto ?? ult.pagto ?? null,
     parcelado: isParc,
+    daMeta: editing?.daMeta || null,
     n: editing?.n || 2,
     obs: editing?.obs || editing?.texto || preset.obs || '',
     auto: !editing?.catId,
@@ -157,6 +158,12 @@ export function quickAdd(ctx, preset = {}) {
           <input class="input grow" type="date" id="qa-data" value="${st.data}" style="min-width:0">
         </div></div>
       ${pagtos.length && st.tipo !== 'invest' && st.tipo !== 'aporte' ? `<div class="field"><span class="lbl">Como pagou <span class="muted">(opcional)</span></span><div class="chips scroll">${chips(pagtos.map(p => ({ id: p.id, nome: p.nome, ic: pagtoIc(p) })), st.pagto, 'pagto')}</div></div>` : ''}
+      ${st.tipo === 'gasto' ? (() => {
+        const ms = (ix.meta || []).filter(m => !m.arquivada || m.id === st.daMeta);
+        if (!ms.length) return '';
+        return `<label class="switch"><span>Paguei com dinheiro guardado?<br><span class="hint">Ex.: o carro quebrou e saiu da reserva. Não sai do salário; sai da meta.</span></span><input type="checkbox" id="qa-reserva" ${st.daMeta ? 'checked' : ''}></label>
+        ${st.daMeta ? `<div class="field"><span class="lbl">De qual meta?</span><div class="chips scroll">${chips(ms.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.daMeta, 'dameta')}</div></div>` : ''}`;
+      })() : ''}
       ${st.tipo === 'gasto' && (!editing || isParc) ? `
         <label class="switch"><span>Parcelado?</span><input type="checkbox" id="qa-parc" ${st.parcelado ? 'checked' : ''} ${isParc ? 'disabled' : ''}></label>
         ${st.parcelado ? `<div class="field"><span class="lbl">Número de parcelas (o valor acima é o total)</span>
@@ -184,6 +191,7 @@ export function quickAdd(ctx, preset = {}) {
     if ('x' in ds) return closeSheet();
     if ('novofixo' in ds) { closeSheet(true); return fixoForm(ctx); }
     if (ds.editfixo) { closeSheet(true); return fixoForm(ctx, D.get(ds.editfixo)); }
+    if (ds.dameta) { st.daMeta = ds.dameta; render(); return; }
     if (ds.tipo) { st.tipo = ds.tipo; st.catId = null; st.fixoId = null; st.metaId = null; if (st.tipo !== 'gasto') st.parcelado = false; }
     else if (ds.cat) { st.catId = ds.cat; st.auto = false; }
     else if (ds.fixo) {
@@ -205,6 +213,7 @@ export function quickAdd(ctx, preset = {}) {
     if (e.target.id === 'qa-cat') { st.catId = e.target.value || null; st.auto = false; }
     if (e.target.id === 'qa-data' && e.target.value) { st.data = e.target.value; render(); }
     if (e.target.id === 'qa-parc') { st.parcelado = e.target.checked; render(); }
+    if (e.target.id === 'qa-reserva') { st.daMeta = e.target.checked ? ((D.ix().meta || []).find(m => !m.arquivada)?.id || null) : null; render(); }
     if (e.target.id === 'qa-n') { st.n = Math.min(48, Math.max(2, parseInt(e.target.value, 10) || 2)); render(); }
   });
   valorEl.addEventListener('input', () => { if (st.parcelado) render(); err.hidden = true; });
@@ -251,15 +260,16 @@ export function quickAdd(ctx, preset = {}) {
 
     let saved;
     if (isParc) {
-      saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs });
+      saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
     } else if (st.parcelado && st.tipo === 'gasto') {
-      saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs });
+      saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
       if (editing) await D.remove(editing.id);
     } else {
       const fields = {
         kind: 'lanc', tipo: st.tipo, valor: v, data: st.data, catId: catId || null,
         fixoId: st.tipo === 'fixa' ? st.fixoId : null, metaId: st.tipo === 'aporte' ? st.metaId : null,
         pagto: st.tipo === 'gasto' || st.tipo === 'fixa' ? st.pagto : null, obs, pendente: false,
+        daMeta: st.tipo === 'gasto' ? st.daMeta || null : null,
       };
       const { texto, origem, ...rest } = editing || {};
       saved = await D.save({ ...rest, ...fields });
@@ -497,6 +507,7 @@ export function metaForm(ctx, editing = null) {
     <form class="stack" id="mf">
       <div class="field"><label for="mf-nome">Nome</label><input class="input" id="mf-nome" required maxlength="40" value="${esc(editing?.nome || '')}" placeholder="Viagem"></div>
       <div class="field"><label for="mf-frase">Frase</label><input class="input" id="mf-frase" maxlength="60" value="${esc(editing?.frase || '')}" placeholder="Conhecer um lugar novo."></div>
+      ${editing ? '' : `<div class="field"><label for="mf-ja">Já tenho guardado</label>${moneyInput('mf-ja', null, { big: false })}<span class="hint">O que já está guardado hoje (ex.: a reserva que você já tem). Não conta como guardado deste mês.</span></div>`}
       <div class="field"><label for="mf-alvo">Quanto quero juntar</label>${moneyInput('mf-alvo', editing?.alvo, { big: false })}</div>
       <div class="grid2">
         <div class="field"><label for="mf-prazo">Até quando</label><input class="input" type="month" id="mf-prazo" value="${esc(editing?.prazo || '')}"></div>
@@ -520,13 +531,15 @@ export function metaForm(ctx, editing = null) {
     e.preventDefault();
     const nome = $('#mf-nome', sheet).value.trim();
     if (!nome) return;
-    await D.save({
+    const meta = await D.save({
       ...(editing || { kind: 'meta', desde: thisMonth() }),
       nome, frase: $('#mf-frase', sheet).value.trim(), icone: st.icone,
       alvo: parseMoney($('#mf-alvo', sheet).value) || 0,
       prazo: $('#mf-prazo', sheet).value || null,
       aporteMensal: parseMoney($('#mf-mensal', sheet).value) || 0,
     });
+    const ja = editing ? 0 : parseMoney($('#mf-ja', sheet)?.value) || 0;
+    if (ja > 0) await D.save({ kind: 'lanc', tipo: 'aporte', metaId: meta.id, valor: ja, data: today(), obs: 'Saldo inicial', inicial: true, pendente: false });
     closeSheet();
     toast('Meta salva');
   });
