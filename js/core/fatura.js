@@ -230,5 +230,11 @@ export function planoDaParcela(item, fecha) {
 
 // Already entered by hand? Same card, same amount, dates within 3 days.
 export function jaLancado(item, existentes) {
-  return existentes.some(l => l.valor === item.valor && Math.abs(daysBetween(l.data, item.data)) <= 3);
+  return !!acharLancado(item, existentes);
+}
+
+// The purchase already in the app for this bill line (same amount, within 3
+// days), skipping the ones already matched to another line.
+export function acharLancado(item, existentes, usados = new Set()) {
+  return existentes.find(l => !usados.has(l.id) && l.valor === item.valor && Math.abs(daysBetween(l.data, item.data)) <= 3) || null;
 }
