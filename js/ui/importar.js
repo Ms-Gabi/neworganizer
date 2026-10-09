@@ -84,20 +84,27 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
   const cats = [...C.escolhiveis(ix, 'variavel'), ...C.escolhiveis(ix, 'fixo')]
     .sort((a, b) => C.nomeCat(cmAll, a.id).localeCompare(C.nomeCat(cmAll, b.id), 'pt-BR', { sensitivity: 'base' }));
   const mem = memoria(ix);
-  const doCartao = (ix.lanc || []).filter(l => l.pagto === cartao.id && !l.pendente);
+  // already in the app: on this card, or typed without a card (Pix, cash, nothing chosen) by mistake;
+  // never one on another credit card
+  const outroCartao = new Set((ix.pagto || []).filter(p => p.tipo === 'credito' && p.id !== cartao.id).map(p => p.id));
+  const doCartao = (ix.lanc || []).filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa') && !outroCartao.has(l.pagto))
+    .sort((a, b) => (a.pagto === cartao.id ? -1 : 0) - (b.pagto === cartao.id ? -1 : 0));
+  const usados = new Set();
   const planos = (ix.parc || []).filter(p => p.pagto === cartao.id);
   let ajustadas = 0;
   const rows = r.itens.map((it, k) => {
     const sug = F.sugerirCategoria(it.desc, mem, cats);
     let dup = false;
+    let mover = null;
     let data = it.data;
     if (it.parcela) {
       dup = planos.some(p => p.n === it.parcela.n && Math.abs(Math.round(p.valorTotal / p.n) - it.valor) <= 1);
     } else {
-      dup = F.jaLancado(it, doCartao);
+      const achado = F.acharLancado(it, doCartao, usados);
+      if (achado) { usados.add(achado.id); dup = true; if (achado.pagto !== cartao.id) mover = achado.id; }
       if (C.faturaDe(data, cartao.fechamento, cartao.vencimento) !== vence) { data = fecha; ajustadas++; }
     }
-    return { k, ...it, data, catId: sug.catId, novaCat: sug.catId ? null : sug.nome || null, dup, usar: !dup };
+    return { k, ...it, data, catId: sug.catId, novaCat: sug.catId ? null : sug.nome || null, dup, mover, usar: !dup };
   });
   const iniciais = (ix.faturaInicial || []).filter(f => f.pagto === cartao.id && f.vence === vence);
   const inicial = iniciais.reduce((a, f) => a + f.valor, 0);
@@ -136,7 +143,7 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
         <input type="checkbox" class="imp-ok" ${x.usar ? 'checked' : ''} aria-label="Importar">
         <div class="grow">
           <input class="imp-desc" value="${esc(x.desc)}" maxlength="60" aria-label="Onde / o quê">
-          <div class="s">${esc(fmtDateShort(x.data))}${x.parcela ? ` · parcela ${x.parcela.i}/${x.parcela.n}` : ''}${x.dup ? ' · já lançada' : ''}</div>
+          <div class="s">${esc(fmtDateShort(x.data))}${x.parcela ? ` · parcela ${x.parcela.i}/${x.parcela.n}` : ''}${x.dup ? (x.mover ? ' · já lançada sem o cartão: passa para este cartão' : ' · já lançada') : ''}</div>
           <select class="imp-cat" aria-label="Categoria">${catOpts(x.catId, x.novaCat)}</select>
         </div>
         <div class="amt ${x.valor < 0 ? 'good' : ''}">${money(x.valor)}</div>
@@ -165,11 +172,14 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
       return;
     }
     if (!e.target.closest('[data-importar]')) return;
-    const escolhidas = $$('.imp-row', sheet).map(el => {
+    const todas = $$('.imp-row', sheet).map(el => {
       const x = rows[Number(el.dataset.k)];
       return { ...x, usar: el.querySelector('.imp-ok').checked, desc: el.querySelector('.imp-desc').value.trim().slice(0, 60) || x.desc, cat: el.querySelector('.imp-cat').value };
-    }).filter(x => x.usar);
-    if (!escolhidas.length) return toast('Nenhuma compra marcada.');
+    });
+    // a purchase typed without the card is the same one: it moves to this card, never counted twice
+    const mover = todas.filter(x => !x.usar && x.mover).map(x => D.get(x.mover)).filter(Boolean).map(l => ({ ...l, pagto: cartao.id }));
+    const escolhidas = todas.filter(x => x.usar);
+    if (!escolhidas.length && !mover.length) return toast('Nenhuma compra marcada.');
     // a missing suggested category is created once
     const novas = new Map();
     for (const x of escolhidas.filter(x => x.cat === '__nova')) {
@@ -183,10 +193,10 @@ function revisar(ctx, cartao, vencePedido, linhas, paginas) {
       if (x.parcela) return { kind: 'parc', ...F.planoDaParcela(x, fecha), catId, pagto: cartao.id, obs: x.desc, origem: 'pdf' };
       return { kind: 'lanc', tipo: 'gasto', valor: x.valor, data: x.data, catId, pagto: cartao.id, obs: x.desc, origem: 'pdf' };
     });
-    await D.saveMany(recs);
+    await D.saveMany([...recs, ...mover]);
     if (inicial && $('#imp-subst', sheet)?.checked) for (const f of iniciais) await D.remove(f.id);
     closeSheet();
-    toast(`${recs.length} ${recs.length === 1 ? 'compra importada' : 'compras importadas'}`);
+    toast(`${recs.length} ${recs.length === 1 ? 'compra importada' : 'compras importadas'}${mover.length ? `, ${mover.length} já ${mover.length === 1 ? 'lançada passou' : 'lançadas passaram'} para o cartão` : ''}`);
     // during setup, stay on the setup step (it now lists what was imported)
     if (D.settings().iniciado) ctx.go(`#/fatura/${cartao.id}~${vence}`);
   });

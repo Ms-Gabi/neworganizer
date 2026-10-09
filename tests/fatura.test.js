@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerFatura, separarLinhas, sugerirCategoria, planoDaParcela, jaLancado, mascarar, semBanco } from '../js/core/fatura.js';
+import { lerFatura, separarLinhas, sugerirCategoria, planoDaParcela, jaLancado, acharLancado, mascarar, semBanco } from '../js/core/fatura.js';
 
 test('Nubank style: "12 SET  place  R$ value", installments, refunds, payments', () => {
   const linhas = [
@@ -136,4 +136,14 @@ test('bill with a summary, international purchases and a list of next bills (Ita
   ]);
   assert.equal(r.futuras.length, 3, 'next bills listed apart, never as purchases');
   assert.equal(r.diferenca, 466268 - (4590 + 38000 + 400000 + 11681 + 851));
+});
+
+test('bill import: each purchase already in the app matches one line only', () => {
+  const a = { id: 'a', valor: 1500, data: '2026-09-10' };
+  const b = { id: 'b', valor: 1500, data: '2026-09-11' };
+  const usados = new Set();
+  const m1 = acharLancado({ valor: 1500, data: '2026-09-10' }, [a, b], usados); usados.add(m1.id);
+  const m2 = acharLancado({ valor: 1500, data: '2026-09-11' }, [a, b], usados); usados.add(m2.id);
+  assert.deepEqual([m1.id, m2.id], ['a', 'b'], 'two coffees of the same price are two purchases');
+  assert.equal(acharLancado({ valor: 1500, data: '2026-09-12' }, [a, b], usados), null, 'a third one is new');
 });
