@@ -956,3 +956,68 @@ export function variacaoCategorias(ix, mes, hoje) {
 export function mesesComDados(ix) {
   return new Set(list(ix, 'lanc').filter(l => !l.pendente).map(l => mesDe(l.data))).size;
 }
+
+// ---------------------------------------------------------------- card ceiling (after the diagnosis)
+
+// What is already headed to the next card bill, all cards summed: purchases
+// in the open bill, installments in it, and recurring card bills (gym,
+// subscriptions) expected in it and not charged yet.
+export function proximaFatura(ix, hoje) {
+  let compras = 0; let parcelas = 0; let inicial = 0; let fecha = null; let vence = null;
+  for (const c of cartoes(ix)) {
+    const f = faturasDoCartao(ix, c, hoje).find(x => x.status === 'aberta');
+    if (!f) continue;
+    if (!fecha || f.fecha < fecha) fecha = f.fecha;
+    if (!vence || f.vence < vence) vence = f.vence;
+    for (const it of f.itens) { if (it._k === 'parc') parcelas += it.valor; else compras += it.valor; }
+    inicial += f.inicial;
+  }
+  const faltam = vence ? fixosDoMes(ix, mesDe(vence)).itens.filter(i => i.cartao && !i.pago).map(i => ({ nome: i.fixo.nome, valor: i.previsto })) : [];
+  const recorrentes = sum(faltam);
+  return { compras: compras + inicial, parcelas, recorrentes, faltam, total: compras + inicial + parcelas + recorrentes, fecha, vence };
+}
+
+// The bills after the open one: what is already committed before any new
+// purchase (installments + recurring card bills).
+export function faturasComprometidas(ix, hoje, n = 3) {
+  const porVence = new Map();
+  for (const c of cartoes(ix)) {
+    for (const f of faturasDoCartao(ix, c, hoje).filter(x => x.status === 'futura')) {
+      const m = mesDe(f.vence);
+      const cur = porVence.get(m) || { mes: m, parcelas: 0 };
+      cur.parcelas += f.total;
+      porVence.set(m, cur);
+    }
+  }
+  const prox = proximaFatura(ix, hoje);
+  const out = [];
+  for (let i = 1; i <= n && prox.vence; i++) {
+    const mes = addMonths(mesDe(prox.vence), i);
+    const recorrentes = sum(fixosAtivos(ix, mes).filter(f => !porDiaria(f) && noCartaoFixo(ix, f, mes)), f => previstoDoFixo(f, mes, ix));
+    const parcelas = porVence.get(mes)?.parcelas || 0;
+    out.push({ mes, parcelas, recorrentes, total: parcelas + recorrentes });
+  }
+  return out;
+}
+
+// A ceiling from what the diagnosis really put on the card: per 30 days,
+// extras 15% lower (like the suggested budget), rounded up to R$ 10.
+export function sugerirTeto(ix, de, ate, { cortaExtra = DEFAULTS.cortaExtra } = {}) {
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  if (!ids.size) return 0;
+  const cm = catMap(ix);
+  const extra = (catId) => !!cm.get(catId)?.extra || !!cm.get(cm.get(catId)?.pai)?.extra;
+  const itens = [
+    ...list(ix, 'lanc').filter(l => !l.pendente && (l.tipo === 'gasto' || l.tipo === 'fixa') && ids.has(l.pagto) && l.data >= de && l.data <= ate),
+    ...list(ix, 'parc').filter(p => ids.has(p.pagto)).flatMap(p => parcelasAtivas(p).map(x => ({ ...x, catId: p.catId }))).filter(x => x.data >= de && x.data <= ate),
+  ];
+  const dias = Math.max(1, daysBetween(de, ate) + 1);
+  const bruto = sum(itens, i => (extra(i.catId) ? applyBps(i.valor, TOTAL_BPS - cortaExtra) : i.valor));
+  return arred10(Math.round((bruto * 30) / dias));
+}
+
+export function tetoDoCartao(ix, hoje, teto) {
+  const prox = proximaFatura(ix, hoje);
+  const pct = teto > 0 ? Math.round((prox.total * TOTAL_BPS) / teto) : null;
+  return { ...prox, teto: teto || 0, livre: teto > 0 ? teto - prox.total : null, pct, alerta: pct == null ? null : pct > TOTAL_BPS ? 'passou' : pct >= 8000 ? 'perto' : null };
+}

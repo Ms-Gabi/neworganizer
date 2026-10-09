@@ -742,3 +742,27 @@ test('a cost paid with the emergency fund: a real cost, out of the fund, never o
   s = C.sobraDoMes(ix, '2026-10', '2026-10-01');
   assert.equal(s.faturasAPagar, 20000, 'bill of 05/10: R$ 1.000, R$ 800 from the fund');
 });
+
+test('card ceiling: next bill so far = purchases + installments + recurring still to come', () => {
+  const ac = rec('cat', { nome: 'Academia e aulas', grupo: 'fixo' });
+  const del = rec('cat', { nome: 'Delivery', grupo: 'variavel', extra: true });
+  const mer = rec('cat', { nome: 'Mercado', grupo: 'variavel' });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+  const wh = rec('fixo', { nome: 'Wellhub', catId: ac.id, valorPrevisto: 9990, diaVenc: 15, desde: '2026-09', cobranca: 'wellhub' });
+  const recs = [ac, del, mer, card, wh,
+    rec('parc', { valorTotal: 60000, n: 3, data: '2026-09-28', catId: mer.id, pagto: card.id, obs: 'Fogão' }),   // 200/mês, first in the 05/11 bill
+    lanc({ tipo: 'gasto', valor: 4000, data: '2026-10-03', catId: del.id, obs: 'iFood', pagto: card.id }),
+    lanc({ tipo: 'gasto', valor: 30000, data: '2026-10-08', catId: mer.id, obs: 'Mercado', pagto: card.id })];
+  const ix = C.index(recs);
+  const t = C.tetoDoCartao(ix, '2026-10-09', 150000);
+  // open bill closes 26/10, due 05/11: iFood + Mercado + 1st installment + Wellhub not charged yet
+  assert.deepEqual([t.vence, t.compras, t.parcelas, t.recorrentes, t.total], ['2026-11-05', 34000, 20000, 9990, 63990]);
+  assert.deepEqual([t.livre, t.alerta], [150000 - 63990, null]);
+  assert.equal(C.tetoDoCartao(ix, '2026-10-09', 70000).alerta, 'perto');
+  assert.equal(C.tetoDoCartao(ix, '2026-10-09', 60000).alerta, 'passou');
+  // the bills after it: installments + recurring before any new purchase
+  const fut = C.faturasComprometidas(ix, '2026-10-09', 2);
+  assert.deepEqual(fut.map(f => [f.mes, f.parcelas, f.recorrentes]), [['2026-12', 20000, 9990], ['2027-01', 20000, 9990]]);
+  // suggestion from the diagnosis: extras 15% lower, per 30 days, up to R$ 10
+  assert.equal(C.sugerirTeto(ix, '2026-10-01', '2026-10-30'), 54000, 'iFood 40*0.85=34 + Mercado 300 + installment 200 = 534 -> R$ 540');
+});
