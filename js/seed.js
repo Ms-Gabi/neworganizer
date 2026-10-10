@@ -12,7 +12,7 @@
 export const GRUPOS = [
   ['Alimentação', 'fork', [['Delivery', 'bag', true], ['Restaurantes', 'fork', true], ['Café e lanches', 'coffee', true]]],
   ['Supermercado', 'cart', [['Mercado', 'cart'], ['Mercadinhos', 'bag', true]]],
-  ['Transporte', 'car', [['Combustível', 'fuel'], ['Transporte público', 'bus'], ['Carros de aplicativo', 'car']]],
+  ['Transporte', 'car', [['Combustível', 'fuel'], ['Transporte público', 'bus'], ['Carros de aplicativo', 'car'], ['Estacionamento e pedágio', 'parking', false, ['Estacionamento', 'Pedágio', 'Estacionamento e pedagio']]]],
   ['Saúde e farmácia', 'pill', [['Emergências', 'alert'], ['Medicação contínua', 'pill'], ['Lentes de contato', 'eye']]],
   ['Casa', 'sofa', [['Móveis e decoração', 'sofa', true], ['Utensílios e enxoval', 'home'], ['Eletrodomésticos', 'bolt'], ['Consertos e reformas', 'wrench']]],
   ['Rajah', 'paw', [['Ração e petiscos', 'paw'], ['Veterinário e remédios', 'pulse'], ['Banho e tosa', 'sparkle'], ['Acessórios e brinquedos', 'gift', true], ['Plano de saúde pet', 'pulse', false, [], true]]],
