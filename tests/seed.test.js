@@ -12,7 +12,7 @@ test('default categories: the groups with their subcategories', () => {
   assert.ok(cats.every(validRec));
   assert.deepEqual(filhosDe(cats, 'Alimentação'), ['Café e lanches', 'Delivery', 'Restaurantes']);
   assert.deepEqual(filhosDe(cats, 'Supermercado'), ['Mercadinhos', 'Mercado']);
-  assert.deepEqual(filhosDe(cats, 'Transporte'), ['Carros de aplicativo', 'Combustível', 'Transporte público']);
+  assert.deepEqual(filhosDe(cats, 'Transporte'), ['Carros de aplicativo', 'Combustível', 'Estacionamento e pedágio', 'Transporte público']);
   assert.deepEqual(filhosDe(cats, 'Saúde e farmácia'), ['Emergências', 'Lentes de contato', 'Medicação contínua']);
   assert.deepEqual(filhosDe(cats, 'Casa'), ['Consertos e reformas', 'Eletrodomésticos', 'Móveis e decoração', 'Utensílios e enxoval']);
   assert.deepEqual(filhosDe(cats, 'Rajah'), ['Acessórios e brinquedos', 'Banho e tosa', 'Plano de saúde pet', 'Ração e petiscos', 'Veterinário e remédios']);
@@ -67,4 +67,14 @@ test('categories from the previous version are reorganized without losing anythi
   assert.equal(depois.get('jt').pai, grupo('Cartão e banco'));
   assert.ok(all.every(validRec));
   assert.deepEqual(planoGrupos(all, () => 'y'), [], 'running it again changes nothing');
+});
+
+test('an Estacionamento created by hand moves into Transporte as Estacionamento e pedágio', () => {
+  let n = 0;
+  const id = () => `id${++n}`;
+  const cats = [{ kind: 'cat', id: 'mine', nome: 'Estacionamento', grupo: 'variavel', icone: 'dots' }];
+  const out = planoGrupos(cats, id);
+  const est = out.find(c => c.id === 'mine');
+  const transporte = out.find(c => c.nome === 'Transporte');
+  assert.deepEqual([est.nome, est.pai], ['Estacionamento e pedágio', transporte.id], 'same id: its purchases keep their category');
 });
