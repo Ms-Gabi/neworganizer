@@ -158,7 +158,7 @@ export function quickAdd(ctx, preset = {}) {
           <input class="input grow" type="date" id="qa-data" value="${st.data}" style="min-width:0">
         </div></div>
       ${pagtos.length && st.tipo !== 'invest' && st.tipo !== 'aporte' ? `<div class="field"><span class="lbl">Como pagou <span class="muted">(opcional)</span></span><div class="chips scroll">${chips(pagtos.map(p => ({ id: p.id, nome: p.nome, ic: pagtoIc(p) })), st.pagto, 'pagto')}</div></div>` : ''}
-      ${st.tipo === 'gasto' && (!editing || isParc) ? `
+      ${st.tipo === 'gasto' && (!editing || isParc || editing.kind === 'lanc') ? `
         <label class="switch"><span>Parcelado?</span><input type="checkbox" id="qa-parc" ${st.parcelado ? 'checked' : ''} ${isParc ? 'disabled' : ''}></label>
         ${st.parcelado ? `<div class="field"><span class="lbl">Número de parcelas (o valor acima é o total)</span>
           <input class="input" id="qa-n" inputmode="numeric" value="${st.n}"></div>
@@ -263,6 +263,7 @@ export function quickAdd(ctx, preset = {}) {
       saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
     } else if (st.parcelado && st.tipo === 'gasto') {
       saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
+      // a purchase (or a captured pendente) that turned out to be in installments becomes the plan
       if (editing) await D.remove(editing.id);
     } else {
       const fields = {
