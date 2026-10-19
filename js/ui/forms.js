@@ -147,7 +147,7 @@ export function quickAdd(ctx, preset = {}) {
       ${st.tipo === 'fixa' && fixos.length ? `<div class="field"><span class="lbl">Qual conta?</span><div class="chips scroll">${chips(fixos.map(f => ({ id: f.id, nome: f.nome })), st.fixoId, 'fixo')}</div></div>` : ''}
       ${st.tipo === 'fixa' && st.fixoId ? `<button type="button" class="link" data-editfixo="${st.fixoId}">${icon('edit')} Editar esta conta (valor, dia, diárias...)</button>` : ''}
       ${st.tipo === 'fixa' && !st.fixoId ? `<button type="button" class="link" data-novofixo>${icon('plus')} Cadastrar uma conta fixa (aluguel, diária...)</button>` : ''}
-      ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span>${editing ? catSelect(ix, opts, st.catId) : `<div class="chips scroll">${chips(opts, st.catId, 'cat')}</div>`}</div>` : ''}
+      ${opts.length && (st.tipo !== 'fixa' || (avulsa && !st.fixoId)) ? `<div class="field"><span class="lbl">Categoria</span>${catSelect(ix, opts, st.catId)}</div>` : ''}
       ${st.tipo === 'aporte' ? (metas.length ? `<div class="field"><span class="lbl">Para qual meta?</span><div class="chips scroll">${chips(metas.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.metaId, 'meta')}</div></div>` : '<div class="hint">Nenhuma meta ainda. Crie uma na aba Metas.</div>') : ''}
       <div class="field"><span class="lbl">Data</span>
         <div class="row">
