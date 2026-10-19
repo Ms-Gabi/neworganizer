@@ -158,17 +158,17 @@ export function quickAdd(ctx, preset = {}) {
           <input class="input grow" type="date" id="qa-data" value="${st.data}" style="min-width:0">
         </div></div>
       ${pagtos.length && st.tipo !== 'invest' && st.tipo !== 'aporte' ? `<div class="field"><span class="lbl">Como pagou <span class="muted">(opcional)</span></span><div class="chips scroll">${chips(pagtos.map(p => ({ id: p.id, nome: p.nome, ic: pagtoIc(p) })), st.pagto, 'pagto')}</div></div>` : ''}
-      ${st.tipo === 'gasto' ? (() => {
-        const ms = (ix.meta || []).filter(m => !m.arquivada || m.id === st.daMeta);
-        if (!ms.length) return '';
-        return `<label class="switch"><span>Paguei com dinheiro guardado?<br><span class="hint">Ex.: o carro quebrou e saiu da reserva. Não sai do salário; sai da meta.</span></span><input type="checkbox" id="qa-reserva" ${st.daMeta ? 'checked' : ''}></label>
-        ${st.daMeta ? `<div class="field"><span class="lbl">De qual meta?</span><div class="chips scroll">${chips(ms.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.daMeta, 'dameta')}</div></div>` : ''}`;
-      })() : ''}
       ${st.tipo === 'gasto' && (!editing || isParc) ? `
         <label class="switch"><span>Parcelado?</span><input type="checkbox" id="qa-parc" ${st.parcelado ? 'checked' : ''} ${isParc ? 'disabled' : ''}></label>
         ${st.parcelado ? `<div class="field"><span class="lbl">Número de parcelas (o valor acima é o total)</span>
           <input class="input" id="qa-n" inputmode="numeric" value="${st.n}"></div>
           ${parcs ? impactoParcelas(ix, { id: '_novo', valorTotal: v, n: st.n, data: st.data, pagto: st.pagto }) : ''}` : ''}` : ''}
+      ${st.tipo === 'gasto' ? (() => {
+        const ms = (ix.meta || []).filter(m => !m.arquivada || m.id === st.daMeta);
+        if (!ms.length) return '';
+        return `<div class="switch"><span>Paguei com dinheiro guardado?<br><span class="hint">Ex.: o carro quebrou e saiu da reserva. Não sai do salário; sai da meta.</span></span><input type="checkbox" id="qa-reserva" aria-label="Paguei com dinheiro guardado" ${st.daMeta ? 'checked' : ''}></div>
+        ${st.daMeta ? `<div class="field"><span class="lbl">De qual meta?</span><div class="chips scroll">${chips(ms.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.daMeta, 'dameta')}</div></div>` : ''}`;
+      })() : ''}
     `;
   }
   render();
