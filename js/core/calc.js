@@ -406,13 +406,13 @@ export function gastosEntre(ix, de, ate, { porCompra = false } = {}) {
     const dia = porCompra ? l.data : diaDoGasto(ix, l);
     if (dia < de || dia > ate) continue;
     const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo' || catRecorrente(cm, l.catId);
-    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, daMeta: l.daMeta || null, grupo: fixo ? 'fixo' : 'variavel' });
+    out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, daMeta: l.daMeta || null, pontual: !!l.pontual, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
     for (const x of parcelasAtivas(p)) {
       const dia = porCompra ? x.dia : diaDoGasto(ix, { pagto: x.pagto, data: x.dia });
       if (dia < de || dia > ate) continue;
-      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, daMeta: p.daMeta || null, grupo: 'parcela' });
+      out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, daMeta: p.daMeta || null, pontual: !!p.pontual, grupo: 'parcela' });
     }
   }
   for (const r of reembolsos(ix)) if (r.data >= de && r.data <= ate) out.push(r);
@@ -707,8 +707,9 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
   const dias = Math.max(1, daysBetween(de, ate) + 1);
   const porCat = new Map();
   // the diagnosis is about habits: card purchases by their own date (the bill came later)
+  // one-offs (the car repair) and what saved money paid are not habits: out of the suggestion
   for (const i of gastosEntre(ix, de, ate, { porCompra: true })) {
-    if (i.grupo !== 'variavel') continue;
+    if (i.grupo !== 'variavel' || i.pontual || i.daMeta) continue;
     porCat.set(i.catId || null, (porCat.get(i.catId || null) || 0) + i.valor);
   }
   const rows = [...porCat.entries()]
@@ -746,7 +747,10 @@ export function orcamentoDoMes(ix, mes, hoje) {
   const dias = daysBetween(de, fim) + 1;
   const passados = Math.min(dias, daysBetween(de, ate) + 1);
   const ritmo = passados / dias;
-  const itens = gastosEntre(ix, de, ate, { porCompra: true }).filter(i => i.grupo === 'variavel' && !i.daMeta);
+  const todos = gastosEntre(ix, de, ate, { porCompra: true }).filter(i => i.grupo === 'variavel' && !i.daMeta);
+  // a one-off (the car broke down) is real spending, but not judged against the budget
+  const pontuais = todos.filter(i => i.pontual);
+  const itens = todos.filter(i => !i.pontual);
   const gasto = new Map();
   for (const i of itens) gasto.set(i.catId, (gasto.get(i.catId) || 0) + i.valor);
   const rows = Object.entries(plano.limites).map(([catId, limite]) => {
@@ -767,7 +771,7 @@ export function orcamentoDoMes(ix, mes, hoje) {
   let acum = 0;
   for (let k = 0; k < passados; k++) { const d = addDays(de, k); acum += porDia.get(d) || 0; serie.push({ dia: d, acum }); }
   return {
-    plano, rows, limite, gasto: gastoTotal, semLimite, resta: limite - gastoTotal,
+    plano, rows, limite, gasto: gastoTotal, semLimite, resta: limite - gastoTotal, pontuais: sum(pontuais), pontuaisItens: pontuais,
     essenciais: parte(true), escolhas: parte(false),
     de, fim, dias, passados, ritmo, esperado: Math.round(limite * ritmo), serie,
   };
