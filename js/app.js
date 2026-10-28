@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.12.4';
+const VERSION = '0.13.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -210,7 +210,21 @@ const ACTIONS = {
   novacat: () => F.catForm(ctx),
   novopagto: () => F.pagtoForm(ctx),
   editpagto: (d) => F.pagtoForm(ctx, D.get(d.id)),
-  usarorc: async () => { await S.usarOrcamento(view); },
+  usarorc: async () => { await S.usarOrcamento(view); state.recalcOrc = false; },
+  // the suggestion again, from the data as it is now (the card bill imported after the diagnosis)
+  recalcorc: () => { state.recalcOrc = true; render(); toast('Recalculado. Confira e toque em Atualizar orçamento.'); },
+  // essential (never cut) or choice (15% less): on the category itself
+  alternaressencial: async (d) => {
+    const cm = C.catMap(D.ix());
+    const c = cm.get(d.id);
+    if (!c) return;
+    const virarEssencial = C.ehExtra(cm, c.id);
+    const recs = [{ ...c, extra: !virarEssencial }];
+    const pai = cm.get(c.pai);
+    if (virarEssencial && pai?.extra) recs.push({ ...pai, extra: false });
+    state.recalcOrc = true;
+    await D.saveMany(recs);
+  },
   restaurar: async (d) => { await D.restore(d.id); toast('Restaurado'); },
   salvarregra: async () => {
     const v = parsePct(document.getElementById('rn-g').value);

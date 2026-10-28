@@ -396,19 +396,21 @@ export function fixosDoMes(ix, mes) {
 // A category charged every month (pet health plan, card insurance), itself or its group.
 export const catRecorrente = (cm, catId) => { const c = cm.get(catId); return !!c && (!!c.recorrente || !!cm.get(c.pai)?.recorrente); };
 
-export function gastosEntre(ix, de, ate) {
+// `porCompra`: by the purchase date even on the card (habits: the diagnosis
+// and the budget); by default a card purchase counts in its bill's month.
+export function gastosEntre(ix, de, ate, { porCompra = false } = {}) {
   const cm = catMap(ix);
   const out = [];
   for (const l of list(ix, 'lanc')) {
     if (l.pendente || (l.tipo !== 'gasto' && l.tipo !== 'fixa')) continue;
-    const dia = diaDoGasto(ix, l);
+    const dia = porCompra ? l.data : diaDoGasto(ix, l);
     if (dia < de || dia > ate) continue;
     const fixo = l.tipo === 'fixa' || cm.get(l.catId)?.grupo === 'fixo' || catRecorrente(cm, l.catId);
     out.push({ id: l.id, _k: 'lanc', valor: l.valor, data: dia, compra: l.data, catId: l.catId, obs: l.obs, pagto: l.pagto, fixoId: l.fixoId, daMeta: l.daMeta || null, grupo: fixo ? 'fixo' : 'variavel' });
   }
   for (const p of list(ix, 'parc')) {
     for (const x of parcelasAtivas(p)) {
-      const dia = diaDoGasto(ix, { pagto: x.pagto, data: x.dia });
+      const dia = porCompra ? x.dia : diaDoGasto(ix, { pagto: x.pagto, data: x.dia });
       if (dia < de || dia > ate) continue;
       out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, daMeta: p.daMeta || null, grupo: 'parcela' });
     }
@@ -704,7 +706,8 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
   const cm = catMap(ix);
   const dias = Math.max(1, daysBetween(de, ate) + 1);
   const porCat = new Map();
-  for (const i of gastosEntre(ix, de, ate)) {
+  // the diagnosis is about habits: card purchases by their own date (the bill came later)
+  for (const i of gastosEntre(ix, de, ate, { porCompra: true })) {
     if (i.grupo !== 'variavel') continue;
     porCat.set(i.catId || null, (porCat.get(i.catId || null) || 0) + i.valor);
   }
@@ -713,8 +716,9 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
     .map(([catId, v]) => {
       const cat = cm.get(catId);
       const real = Math.round((v * 30) / dias);
-      const sugestao = cat.extra ? arred10(real - applyBps(real, cortaExtra)) : arred10(real);
-      return { catId, cat, real, sugestao };
+      const sugestao = ehExtra(cm, catId) ? arred10(real - applyBps(real, cortaExtra)) : arred10(real);
+      // essentials (mercado, combustível, ração) keep what they really cost; choices get 15% less
+      return { catId, cat, real, sugestao, essencial: !ehExtra(cm, catId) };
     })
     .sort((a, b) => b.real - a.real);
   const base = baseDe(ix, mes);
@@ -729,21 +733,44 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
   };
 }
 
+// A choice ("extra") or an essential, by the category or its group.
+export const ehExtra = (cm, catId) => !!cm.get(catId)?.extra || !!cm.get(cm.get(catId)?.pai)?.extra;
+
+// The month's budget, by purchase date (what I am spending now), with the
+// pace of the month: where each category should be by today.
 export function orcamentoDoMes(ix, mes, hoje) {
   const plano = planoDe(ix, mes);
   if (!temOrcamento(plano)) return null;
   const cm = catMap(ix);
-  const { de, ate } = periodoDoMes(mes, hoje);
+  const { de, ate, fim } = periodoDoMes(mes, hoje);
+  const dias = daysBetween(de, fim) + 1;
+  const passados = Math.min(dias, daysBetween(de, ate) + 1);
+  const ritmo = passados / dias;
+  const itens = gastosEntre(ix, de, ate, { porCompra: true }).filter(i => i.grupo === 'variavel' && !i.daMeta);
   const gasto = new Map();
-  for (const i of gastosEntre(ix, de, ate)) if (i.grupo === 'variavel') gasto.set(i.catId, (gasto.get(i.catId) || 0) + i.valor);
+  for (const i of itens) gasto.set(i.catId, (gasto.get(i.catId) || 0) + i.valor);
   const rows = Object.entries(plano.limites).map(([catId, limite]) => {
     const g = gasto.get(catId) || 0;
-    return { catId, cat: cm.get(catId) || null, limite, gasto: g, resta: limite - g };
+    const essencial = !ehExtra(cm, catId);
+    const esperado = Math.round(limite * ritmo);
+    const estado = essencial ? (g > limite ? 'acima' : 'ok') : g > limite ? 'passou' : g > esperado ? 'atencao' : 'ok';
+    return { catId, cat: cm.get(catId) || null, limite, gasto: g, resta: limite - g, essencial, esperado, estado, pct: limite > 0 ? Math.round((g * TOTAL_BPS) / limite) : null };
   }).sort((a, b) => b.limite - a.limite);
   const semLimite = [...gasto.entries()].filter(([k]) => !(k in plano.limites)).reduce((a, [, v]) => a + v, 0);
   const limite = sum(rows, r => r.limite);
   const gastoTotal = sum(rows, r => r.gasto) + semLimite;
-  return { plano, rows, limite, gasto: gastoTotal, semLimite, resta: limite - gastoTotal };
+  const parte = (ess) => { const rs = rows.filter(r => r.essencial === ess); return { limite: sum(rs, r => r.limite), gasto: sum(rs, r => r.gasto) }; };
+  // spending day by day (accumulated), against the even path to the limit
+  const porDia = new Map();
+  for (const i of itens) porDia.set(i.data, (porDia.get(i.data) || 0) + i.valor);
+  const serie = [];
+  let acum = 0;
+  for (let k = 0; k < passados; k++) { const d = addDays(de, k); acum += porDia.get(d) || 0; serie.push({ dia: d, acum }); }
+  return {
+    plano, rows, limite, gasto: gastoTotal, semLimite, resta: limite - gastoTotal,
+    essenciais: parte(true), escolhas: parte(false),
+    de, fim, dias, passados, ritmo, esperado: Math.round(limite * ritmo), serie,
+  };
 }
 
 // ---------------------------------------------------------------- indicators
