@@ -766,3 +766,30 @@ test('card ceiling: next bill so far = purchases + installments + recurring stil
   // suggestion from the diagnosis: extras 15% lower, per 30 days, up to R$ 10
   assert.equal(C.sugerirTeto(ix, '2026-10-01', '2026-10-30'), 54000, 'iFood 40*0.85=34 + Mercado 300 + installment 200 = 534 -> R$ 540');
 });
+
+test('budget: by purchase date, with the month pace; essentials are never cut', () => {
+  const merc = rec('cat', { nome: 'Mercado', grupo: 'variavel' });
+  const del = rec('cat', { nome: 'Delivery', grupo: 'variavel', extra: true });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+  const base = [merc, del, card, rec('base', { mes: '2026-01', valor: 650000 })];
+  // diagnosis in September: card purchases count by their own date
+  const diag = [...base,
+    lanc({ tipo: 'gasto', valor: 100000, data: '2026-09-10', catId: merc.id, obs: 'Mercado', pagto: card.id }),
+    lanc({ tipo: 'gasto', valor: 40000, data: '2026-09-12', catId: del.id, obs: 'iFood', pagto: card.id })];
+  const s = C.sugerirOrcamento(C.index(diag), '2026-09-01', '2026-09-30', '2026-10');
+  const by = Object.fromEntries(s.rows.map(r => [r.cat.nome, [r.real, r.sugestao, r.essencial]]));
+  assert.deepEqual(by.Mercado, [100000, 100000, true], 'essential: what it really costs');
+  assert.deepEqual(by.Delivery, [40000, 34000, false], 'choice: 15% less');
+  // October budget, on the 10th (pace 10/31)
+  const plano = rec('plano', { mes: '2026-10', limites: { [merc.id]: 100000, [del.id]: 31000 } });
+  const ix = C.index([...base, plano,
+    lanc({ tipo: 'gasto', valor: 50000, data: '2026-10-05', catId: merc.id, obs: 'Mercado', pagto: card.id }),
+    lanc({ tipo: 'gasto', valor: 20000, data: '2026-10-08', catId: del.id, obs: 'iFood', pagto: card.id })]);
+  const o = C.orcamentoDoMes(ix, '2026-10', '2026-10-10');
+  const r = Object.fromEntries(o.rows.map(x => [x.cat.nome, x]));
+  assert.deepEqual([o.passados, o.dias], [10, 31]);
+  assert.deepEqual([r.Delivery.esperado, r.Delivery.estado], [10000, 'atencao'], 'R$ 200 by day 10, more than the R$ 100 pace');
+  assert.equal(r.Mercado.estado, 'ok', 'essentials are not judged by pace');
+  assert.deepEqual([o.essenciais.gasto, o.escolhas.gasto], [50000, 20000]);
+  assert.deepEqual([o.serie.length, o.serie[4].acum, o.serie[9].acum], [10, 50000, 70000]);
+});

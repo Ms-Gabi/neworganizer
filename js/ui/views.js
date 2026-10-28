@@ -92,3 +92,49 @@ export function capaArte() {
     <span class="hrt" style="left:90%;top:58%">${icon('heart')}</span>
   </div>`;
 }
+
+// ---------------------------------------------------------------- budget charts
+
+// Ring of the month's budget: essentials (sage) and choices (pink) spent,
+// against the whole budget. The small tick marks how far the month is.
+export function anelOrcamento(o, { tamanho = 150 } = {}) {
+  const mini = tamanho < 130;
+  const R = 15.915; // circumference 100
+  const L = Math.max(1, o.limite);
+  const ess = Math.min(100, (o.essenciais.gasto / L) * 100);
+  const esc2 = Math.min(100 - ess, ((o.escolhas.gasto + o.semLimite) / L) * 100);
+  const arco = (len, off, cor) => (len > 0.05 ? `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${cor}" stroke-width="5" stroke-dasharray="${len.toFixed(3)} ${(100 - len).toFixed(3)}" stroke-dashoffset="${(-off).toFixed(3)}"/>` : '');
+  const ang = o.ritmo * 2 * Math.PI;
+  const tick = `<line x1="${(21 + 12 * Math.cos(ang)).toFixed(2)}" y1="${(21 + 12 * Math.sin(ang)).toFixed(2)}" x2="${(21 + 20.5 * Math.cos(ang)).toFixed(2)}" y2="${(21 + 20.5 * Math.sin(ang)).toFixed(2)}" stroke="var(--ink)" stroke-width="0.9" stroke-linecap="round"/>`;
+  const passou = o.resta < 0;
+  return `<div class="anel" style="width:${tamanho}px;height:${tamanho}px">
+    <svg viewBox="0 0 42 42" aria-hidden="true"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--track)" stroke-width="5"/>${arco(ess, 0, 'var(--sage)')}${arco(esc2, ess, 'var(--primary)')}${tick}</svg>
+    <div class="c ${mini ? 'mini' : ''}"><span class="small ink2">${passou ? 'passou' : mini ? 'left' : 'ainda dá'}</span><b class="${passou ? 'bad' : ''}">${money(Math.abs(Math.round(o.resta / 100) * 100), { short: true })}</b>${mini ? '' : `<span class="small muted">de ${money(o.limite, { short: true })}</span>`}</div>
+  </div>`;
+}
+
+// The month day by day: what was spent so far (line) against the even path
+// to the budget (dashed). Above the dashed line = spending faster than planned.
+export function linhaOrcamento(o) {
+  const W = 300; const H = 130; const P = 6;
+  const max = Math.max(o.limite, o.serie.length ? o.serie[o.serie.length - 1].acum : 0, 1) * 1.08;
+  const x = (k) => P + (k / Math.max(1, o.dias - 1)) * (W - 2 * P);
+  const y = (v) => H - P - (v / max) * (H - 2 * P);
+  const pts = o.serie.map((s, k) => `${x(k).toFixed(1)},${y(s.acum).toFixed(1)}`).join(' ');
+  const ult = o.serie[o.serie.length - 1];
+  const k = o.serie.length - 1;
+  const acima = ult && ult.acum > o.limite * ((k + 1) / o.dias);
+  return `<svg class="linha" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gasto acumulado do mês contra o orçamento">
+    <line x1="${P}" y1="${y(o.limite).toFixed(1)}" x2="${W - P}" y2="${y(o.limite).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+    <line x1="${x(0).toFixed(1)}" y1="${y(0).toFixed(1)}" x2="${x(o.dias - 1).toFixed(1)}" y2="${y(o.limite).toFixed(1)}" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4"/>
+    ${o.serie.length > 1 ? `<polyline points="${pts}" fill="none" stroke="${acima ? 'var(--warn)' : 'var(--primary)'}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+    ${ult ? `<circle cx="${x(k).toFixed(1)}" cy="${y(ult.acum).toFixed(1)}" r="4" fill="${acima ? 'var(--warn)' : 'var(--primary)'}"/>` : ''}
+  </svg>
+  <div class="row between small muted"><span>${esc(fmtDateShort(o.de))}</span><span>orçamento ${money(o.limite, { short: true })}</span><span>${esc(fmtDateShort(o.fim))}</span></div>`;
+}
+
+// A category bar with where it should be by today (the small mark).
+export function barraRitmo(r, ritmo) {
+  const w = r.limite > 0 ? Math.min(100, (r.gasto / r.limite) * 100) : r.gasto > 0 ? 100 : 0;
+  return `<div class="pbar ${r.essencial ? 'ess' : ''} ${r.estado}"><i style="width:${w.toFixed(1)}%"></i>${r.essencial ? '' : `<b style="left:${(ritmo * 100).toFixed(1)}%"></b>`}</div>`;
+}

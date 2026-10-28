@@ -590,3 +590,27 @@ details.guia code { font-size: 12.5px; background: var(--surface-2); padding: 1p
 /* organizing a category: the picker under each purchase */
 .item.reorg { flex-wrap: wrap; gap: 6px 12px; }
 .item.reorg select { flex-basis: 100%; padding-top: 8px; padding-bottom: 8px; }
+
+/* budget: ring, day-by-day line, bars with today's mark */
+.anel { position: relative; flex: none; }
+.anel svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.anel .c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
+.anel .c b { font-family: var(--serif); font-size: 22px; font-weight: 600; }
+.orc-top { display: flex; gap: 16px; align-items: center; }
+.orc-leg { display: grid; gap: 8px; font-size: 13px; }
+.orc-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
+.pbar { position: relative; height: 10px; border-radius: 99px; background: var(--track); overflow: visible; margin: 6px 0 2px; }
+.pbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--good); }
+.pbar.atencao i { background: var(--warn); }
+.pbar.passou i { background: var(--bad); }
+.pbar.ess i { background: var(--sage); }
+.pbar.ess.acima i { background: var(--warn); }
+.pbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; opacity: .55; }
+.orc-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 0; border-bottom: 1px solid var(--line); color: inherit; }
+.orc-row:last-child { border-bottom: 0; }
+.orc-row .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.orc-row .top b { font-weight: 500; }
+.orc-row .s { font-size: 12.5px; color: var(--ink-2); }
+.anel .c.mini b { font-size: 16px; }
+.anel .c.mini span { font-size: 11px; }

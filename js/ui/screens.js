@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { esc, money, pct, bar, topbar, notice, $, $$ } from './dom.js';
 import { barChart } from './chart.js';
 import { monthPicker, catIcon, tone, slices, donut, legend, goalCard, emptyArt, PALETA, capaArte } from './views.js';
+import * as V from './views.js';
 import { metaArt, moneyInput, TIPO_RENDA, catSelect } from './forms.js';
 import { confirmSheet, toast } from './overlay.js';
 import { setupStep, planilhaPassos, segredoInfo, capturaCard } from './cartoes.js';
@@ -228,6 +229,14 @@ export function inicio(ctx) {
     </div>
     <div class="stack">
       ${sobraCard}
+      ${p === 'mes' && orc ? (() => {
+        const top = orc.rows.filter(r => !r.essencial).sort((a, b) => (b.pct || 0) - (a.pct || 0)).slice(0, 3);
+        return `<button class="card" data-act="go" data-to="#/orcamento" style="width:100%;text-align:left">
+          <div class="card-title"><h3>Budget</h3><span class="link">See all</span></div>
+          <div class="orc-top">${V.anelOrcamento(orc, { tamanho: 104 })}
+            <div class="grow" style="min-width:0">${top.map(r => `<div style="margin-bottom:6px"><div class="row between small"><span class="ellipsis">${esc(r.cat?.nome || '')}</span><span class="num ${r.estado === 'passou' ? 'bad' : r.estado === 'atencao' ? 'warn' : ''}">${money(r.gasto, { short: true })}<span class="muted">/${money(r.limite, { short: true })}</span></span></div>${V.barraRitmo(r, orc.ritmo)}</div>`).join('') || '<div class="small ink2">No choices with a budget yet.</div>'}</div>
+          </div></button>`;
+      })() : ''}
       ${aPagarCard}
       ${avisos.join('')}
       ${diagCard}
@@ -251,7 +260,7 @@ export function inicio(ctx) {
         <div class="mid ${fr.atrasado ? 'bad' : ''}" style="margin:6px 0 2px">${money(fr.deve)}</div>
         <div class="small ink2">${proxFat ? `Next: ${money(proxFat.falta)} on ${esc(proxFat.cartao.nome)}, due ${esc(fmtDate(proxFat.vence))}` : 'Nothing to pay right now.'}</div>
       </button>` : ''}
-      ${orc ? `<button class="card tight" data-act="go" data-to="#/orcamento" style="width:100%;text-align:left">
+      ${orc && p !== 'mes' ? `<button class="card tight" data-act="go" data-to="#/orcamento" style="width:100%;text-align:left">
         <div class="row between"><b>Budget for ${esc(monthEn(mes))}</b>${icon('right', 'chev')}</div>
         <div style="margin:10px 0 6px">${bar(orc.gasto, orc.limite, { lg: true })}</div>
         <div class="small ink2">${orc.resta >= 0 ? `${money(orc.resta)} left of ${money(orc.limite)}` : `<span class="bad">${money(-orc.resta)} over the budget</span>`}</div>
@@ -619,15 +628,21 @@ export function diagnosticoScreen(ctx) {
     const lim = orc?.plano.limites || {};
     sugestao = `<div class="card" id="sug">
       <div class="card-title"><h3>Orçamento sugerido</h3>${orc ? '<span class="tag good">ativo</span>' : ''}</div>
-      <p class="small ink2" style="margin:0 0 10px">Com base nos ${s.dias} dias do diagnóstico. Os extras já vêm 15% mais baixos. Ajuste o que quiser.</p>
-      <div class="budget-row head"><span>Categoria</span><span class="real">Real/mês</span><span class="right">Orçamento</span></div>
-      ${s.rows.map(x => `<div class="budget-row"><span class="ellipsis">${esc(x.cat.nome)}${x.cat.extra ? ' <span class="tag">extra</span>' : ''}</span><span class="real">${money(x.real, { short: true })}</span>
-        <input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(lim[x.catId] ?? x.sugestao))}" aria-label="Orçamento de ${esc(x.cat.nome)}"></div>`).join('')}
+      <p class="small ink2" style="margin:0 0 10px">Com base nos ${s.dias} dias do diagnóstico, pela data de cada compra (as do cartão também). <b>Essenciais</b> ficam com o que custam de verdade; <b>escolhas</b> vêm 15% mais baixas. Toque no tipo para trocar.</p>
+      ${orc ? `<button class="btn outline small" data-act="recalcorc" style="margin-bottom:10px">${icon('refresh')} Recalcular com os dados de agora</button>` : ''}
+      ${[['Essenciais', true, 'o que precisa: mercado, combustível, ração...'], ['Escolhas', false, 'onde dá para economizar']].map(([titulo, ess, dica]) => {
+        const rs = s.rows.filter(x => x.essencial === ess);
+        if (!rs.length) return '';
+        return `<div class="small" style="margin:10px 0 4px"><b>${titulo}</b> <span class="muted">${dica}</span></div>
+          <div class="budget-row head"><span>Categoria</span><span class="real">Real/mês</span><span class="right">Orçamento</span></div>
+          ${rs.map(x => `<div class="budget-row"><span style="min-width:0"><span class="ellipsis" style="display:block">${esc(x.cat.nome)}</span><button class="tag ${ess ? '' : 'warn'}" data-act="alternaressencial" data-id="${x.catId}" style="border:0;margin-top:3px">${ess ? 'essencial' : 'escolha'} ⇄</button></span><span class="real">${money(x.real, { short: true })}</span>
+            <input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(ctx.state.recalcOrc ? x.sugestao : (lim[x.catId] ?? x.sugestao)))}" aria-label="Orçamento de ${esc(x.cat.nome)}"></div>`).join('')}`;
+      }).join('')}
       <div class="wf" style="margin-top:12px">
         <div class="kv"><span>Salário</span><span>${money(s.base)}</span></div>
-        <div class="kv"><span>Contas fixas e assinaturas</span><span>- ${money(s.fixos)}</span></div>
-        <div class="kv"><span>Parcelas</span><span>- ${money(s.parcelas)}</span></div>
-        <div class="kv"><span>Dia a dia (orçamento)</span><span id="sug-var">- ${money(s.variavel)}</span></div>
+        <div class="kv"><span>Contas fixas e assinaturas</span><span class="nowrap">−&nbsp;${money(s.fixos)}</span></div>
+        <div class="kv"><span>Parcelas</span><span class="nowrap">−&nbsp;${money(s.parcelas)}</span></div>
+        <div class="kv"><span>Dia a dia (orçamento)</span><span id="sug-var" class="nowrap">−&nbsp;${money(s.variavel)}</span></div>
         <div class="kv total"><span>Dá para guardar por mês</span><span id="sug-g" class="${s.guardar < 0 ? 'bad' : 'good'}">${money(s.guardar)}</span></div>
       </div>
       ${s.base <= 0 ? notice('Coloque seu salário para ver quanto sobra para guardar.', { ic: 'coins', act: 'base' }) : ''}
@@ -731,7 +746,7 @@ export function diagnosticoScreen(ctx) {
       sug.addEventListener('input', () => {
         const v = $$('[data-cat]', sug).reduce((acc, el) => acc + (parseMoney(el.value) || 0), 0);
         const gd = s.base - s.fixos - s.parcelas - v;
-        $('#sug-var', sug).textContent = `- ${fmtMoney(v)}`;
+        $('#sug-var', sug).textContent = `−\u00a0${fmtMoney(v)}`;
         const ge = $('#sug-g', sug);
         ge.textContent = fmtMoney(gd);
         ge.className = gd < 0 ? 'bad' : 'good';
@@ -760,30 +775,56 @@ export function orcamentoScreen(ctx) {
   const mes = ctx.state.mes || thisMonth();
   const o = C.orcamentoDoMes(ix, mes, hoje);
   const cob = C.coberturaBase(ix, mes, hoje);
+  const fx = C.fixosDoMes(ix, mes);
+  const fixosPagos = fx.itens.filter(i => i.pago).reduce((a, i) => a + (i.real || 0), 0) + fx.avulsos.reduce((a, l) => a + l.valor, 0);
+  const linhaCat = (r) => {
+    const sub = r.essencial
+      ? (r.estado === 'acima' ? `<span class="warn">acima do normal: ${money(-r.resta)}</span>` : `dentro do normal · resta ${money(r.resta)}`)
+      : r.estado === 'passou' ? `<span class="bad">passou ${money(-r.resta)}</span>`
+      : r.estado === 'atencao' ? `<span class="warn">acima do ritmo: o esperado até hoje era ${money(r.esperado)}</span> · resta ${money(r.resta)}`
+      : `<span class="good">no ritmo</span> · resta ${money(r.resta)}`;
+    return `<button class="orc-row" data-act="vercat" data-id="${r.catId}">
+      <div class="top"><b>${esc(r.cat?.nome || 'Categoria apagada')}</b><span class="num">${money(r.gasto)} <span class="muted">/ ${money(r.limite)}</span></span></div>
+      ${V.barraRitmo(r, o.ritmo)}
+      <div class="s">${sub}</div></button>`;
+  };
+  const escolhas = o ? o.rows.filter(r => !r.essencial).sort((a, b) => (b.pct || 0) - (a.pct || 0)) : [];
+  const essenciais = o ? o.rows.filter(r => r.essencial) : [];
   const html = `${topbar('Orçamento')}
     ${monthPicker(mes)}
     <div class="stack">
-      ${o ? `<div class="card summary">
-          <div class="head"><span>Ainda dá para gastar</span></div>
-          <div class="big ${o.resta < 0 ? 'bad' : ''}">${money(o.resta)}</div>
-          ${bar(o.gasto, o.limite, { lg: true })}
-          <div class="row between small ink2" style="margin-top:8px"><span>Gasto ${money(o.gasto)}</span><span>de ${money(o.limite)}</span></div>
+      ${o ? `<div class="card">
+          <div class="orc-top">
+            ${V.anelOrcamento(o)}
+            <div class="orc-leg">
+              <div><i style="background:var(--sage)"></i>Essenciais <b class="num">${money(o.essenciais.gasto, { short: true })}</b> <span class="muted">/ ${money(o.essenciais.limite, { short: true })}</span></div>
+              <div><i style="background:var(--primary)"></i>Escolhas <b class="num">${money(o.escolhas.gasto + o.semLimite, { short: true })}</b> <span class="muted">/ ${money(o.escolhas.limite, { short: true })}</span></div>
+              <div class="small ink2">Dia ${o.passados} de ${o.dias}. No ritmo, até hoje seriam ${money(Math.round(o.esperado / 100) * 100, { short: true })} (o tracinho no anel).</div>
+            </div>
+          </div>
         </div>
+        <div class="card"><div class="card-title"><h3>Dia a dia</h3></div>
+          ${V.linhaOrcamento(o)}
+          <p class="small ink2" style="margin:8px 0 0">A linha é o que você gastou até agora; o tracejado é o caminho até o orçamento. Linha acima do tracejado: gastando mais rápido que o planejado.</p>
+        </div>
+        ${escolhas.length ? `<div class="card"><div class="card-title"><h3>Escolhas</h3><span class="small ink2">onde dá para economizar</span></div>
+          ${escolhas.map(linhaCat).join('')}
+          <p class="hint" style="margin:6px 0 0">O tracinho em cada barra é onde ela deveria estar hoje.</p></div>` : ''}
+        ${essenciais.length ? `<div class="card"><div class="card-title"><h3>Essenciais</h3><span class="small ink2">o que precisa, sem cortar</span></div>
+          ${essenciais.map(linhaCat).join('')}</div>` : ''}
+        ${fx.total ? `<div class="card"><div class="card-title"><h3>Contas fixas</h3><button class="link" data-act="go" data-to="#/fixos">Ver</button></div>
+          <div class="pbar ess"><i style="width:${Math.min(100, (fixosPagos / Math.max(1, fx.total)) * 100).toFixed(1)}%"></i></div>
+          <div class="s small ink2">${money(fixosPagos)} pago de ${money(fx.total)} no mês</div></div>` : ''}
+        ${o.semLimite ? `<div class="small muted">+ ${money(o.semLimite)} em categorias sem orçamento.</div>` : ''}
         <div class="card"><div class="card-title"><h3>O mês</h3></div>
           <div class="kv"><span>Salário</span><span>${money(cob.base)}</span></div>
-          <div class="kv"><span>Contas fixas e assinaturas</span><span>- ${money(cob.fixos)}</span></div>
-          <div class="kv"><span>Parcelas deste mês</span><span>- ${money(cob.parcelas)}</span></div>
-          <div class="kv"><span>Dia a dia (orçamento)</span><span>- ${money(o.limite)}</span></div>
+          <div class="kv"><span>Contas fixas e assinaturas</span><span class="nowrap">−&nbsp;${money(cob.fixos)}</span></div>
+          <div class="kv"><span>Parcelas deste mês</span><span class="nowrap">−&nbsp;${money(cob.parcelas)}</span></div>
+          <div class="kv"><span>Dia a dia (orçamento)</span><span class="nowrap">−&nbsp;${money(o.limite)}</span></div>
           <div class="kv total"><span>Para guardar</span><span class="${cob.sobra - o.limite < 0 ? 'bad' : 'good'}">${money(cob.sobra - o.limite)}</span></div>
         </div>
-        <div class="card"><div class="list">${o.rows.map(r => `<button class="catrow" data-act="vercat" data-id="${r.catId}">
-          ${catIcon(r.cat)}<div class="name"><span>${esc(r.cat?.nome || 'Categoria apagada')}</span></div>
-          <div class="val">${money(r.gasto)} <span class="muted">/ ${money(r.limite)}</span></div>
-          ${bar(r.gasto, r.limite)}
-          <div class="meta"><span></span><span class="${r.resta < 0 ? 'bad' : ''}">${r.resta < 0 ? `passou ${money(-r.resta)}` : `resta ${money(r.resta)}`}</span></div></button>`).join('')}</div>
-          ${o.semLimite ? `<div class="small muted" style="margin-top:8px">+ ${money(o.semLimite)} em categorias sem orçamento.</div>` : ''}
-        </div>
-        <button class="btn outline" data-act="go" data-to="#/diagnostico">Ajustar pelo diagnóstico</button>`
+        <p class="hint center">Aqui as compras contam pela data em que você comprou (no cartão também), para você controlar o que está gastando agora. O dinheiro do salário fica na Home.</p>
+        <button class="btn outline" data-act="go" data-to="#/diagnostico">Ajustar o orçamento</button>`
       : `<div class="card lock">${icon('lock')}<p class="small">Ainda sem orçamento. Ele nasce do diagnóstico, depois de 30 dias registrando tudo.</p>
           <button class="btn outline small" data-act="go" data-to="#/diagnostico">Ver diagnóstico</button></div>`}
     </div>`;
