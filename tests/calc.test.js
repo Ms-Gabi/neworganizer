@@ -793,3 +793,20 @@ test('budget: by purchase date, with the month pace; essentials are never cut', 
   assert.deepEqual([o.essenciais.gasto, o.escolhas.gasto], [50000, 20000]);
   assert.deepEqual([o.serie.length, o.serie[4].acum, o.serie[9].acum], [10, 50000, 70000]);
 });
+
+test('a one-off cost (car repair) stays out of the suggestion and the budget control', () => {
+  const cons = rec('cat', { nome: 'Consertos', grupo: 'variavel' });
+  const merc = rec('cat', { nome: 'Mercado', grupo: 'variavel' });
+  const recs = [cons, merc,
+    lanc({ tipo: 'gasto', valor: 95000, data: '2026-09-10', catId: cons.id, obs: 'Mecânico', pontual: true }),
+    lanc({ tipo: 'gasto', valor: 100000, data: '2026-09-12', catId: merc.id, obs: 'Mercado' })];
+  const s = C.sugerirOrcamento(C.index(recs), '2026-09-01', '2026-09-30', '2026-10');
+  assert.deepEqual(s.rows.map(r => r.cat.nome), ['Mercado']);
+  const plano = rec('plano', { mes: '2026-10', limites: { [merc.id]: 100000 } });
+  const ix = C.index([cons, merc, plano,
+    lanc({ tipo: 'gasto', valor: 30000, data: '2026-10-05', catId: cons.id, obs: 'Pneu', pontual: true }),
+    lanc({ tipo: 'gasto', valor: 20000, data: '2026-10-06', catId: merc.id, obs: 'Mercado' })]);
+  const o = C.orcamentoDoMes(ix, '2026-10', '2026-10-10');
+  assert.deepEqual([o.gasto, o.semLimite, o.pontuais], [20000, 0, 30000]);
+  assert.equal(C.resumoDoMes(ix, '2026-10', '2026-10-10').total, 50000, 'still real spending');
+});

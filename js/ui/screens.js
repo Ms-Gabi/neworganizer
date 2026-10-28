@@ -401,7 +401,7 @@ export function lancamentos(ctx) {
       ic = i.tipo === 'aporte' ? icon('target') : icon('sprout'); key = 'guardado';
     } else {
       titulo = i.obs || c?.nome || 'Gasto';
-      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || '', i.compra && i.compra !== i.data ? 'na fatura deste mês' : '', i.daMeta ? `da meta ${D.get(i.daMeta)?.nome || ''}` : ''].filter(Boolean).join(' · ');
+      sub = [i.obs ? c?.nome : '', i._k === 'parc' ? `parcela ${i.i}/${i.n}` : i.grupo === 'fixo' ? 'fixo' : '', pg.get(i.pagto)?.nome || '', i.compra && i.compra !== i.data ? 'na fatura deste mês' : '', i.daMeta ? `da meta ${D.get(i.daMeta)?.nome || ''}` : '', i.pontual ? 'pontual' : ''].filter(Boolean).join(' · ');
       ic = catIcon(c); key = i.catId;
     }
     const q = `${titulo} ${sub}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -626,18 +626,26 @@ export function diagnosticoScreen(ctx) {
   } else {
     const s = C.sugerirOrcamento(ix, d.inicio, d.fim, mes);
     const lim = orc?.plano.limites || {};
+    // categories taken out by hand (×); a budget that exists keeps only its own
+    const fora = ctx.state.foraOrc || new Set(orc && !ctx.state.recalcOrc ? s.rows.map(x => x.catId).filter(id => !(id in lim)) : []);
+    ctx.state.foraOrc = fora;
     sugestao = `<div class="card" id="sug">
       <div class="card-title"><h3>Orçamento sugerido</h3>${orc ? '<span class="tag good">ativo</span>' : ''}</div>
       <p class="small ink2" style="margin:0 0 10px">Com base nos ${s.dias} dias do diagnóstico, pela data de cada compra (as do cartão também). <b>Essenciais</b> ficam com o que custam de verdade; <b>escolhas</b> vêm 15% mais baixas. Toque no tipo para trocar.</p>
       ${orc ? `<button class="btn outline small" data-act="recalcorc" style="margin-bottom:10px">${icon('refresh')} Recalcular com os dados de agora</button>` : ''}
       ${[['Essenciais', true, 'o que precisa: mercado, combustível, ração...'], ['Escolhas', false, 'onde dá para economizar']].map(([titulo, ess, dica]) => {
-        const rs = s.rows.filter(x => x.essencial === ess);
+        const rs = s.rows.filter(x => x.essencial === ess && !fora.has(x.catId));
         if (!rs.length) return '';
         return `<div class="small" style="margin:10px 0 4px"><b>${titulo}</b> <span class="muted">${dica}</span></div>
           <div class="budget-row head"><span>Categoria</span><span class="real">Real/mês</span><span class="right">Orçamento</span></div>
           ${rs.map(x => `<div class="budget-row"><span style="min-width:0"><span class="ellipsis" style="display:block">${esc(x.cat.nome)}</span><button class="tag ${ess ? '' : 'warn'}" data-act="alternaressencial" data-id="${x.catId}" style="border:0;margin-top:3px">${ess ? 'essencial' : 'escolha'} ⇄</button></span><span class="real">${money(x.real, { short: true })}</span>
-            <input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(ctx.state.recalcOrc ? x.sugestao : (lim[x.catId] ?? x.sugestao)))}" aria-label="Orçamento de ${esc(x.cat.nome)}"></div>`).join('')}`;
+            <span class="row" style="gap:4px"><input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(ctx.state.recalcOrc ? x.sugestao : (lim[x.catId] ?? x.sugestao)))}" aria-label="Orçamento de ${esc(x.cat.nome)}"><button class="icon-btn" data-act="tirarorc" data-id="${x.catId}" aria-label="Tirar ${esc(x.cat.nome)} do orçamento" style="width:32px;height:32px">${icon('x')}</button></span></div>`).join('')}`;
       }).join('')}
+      ${fora.size ? `<div class="small ink2" style="margin-top:10px">Fora do orçamento: ${[...fora].map(id => `<button class="chip" data-act="voltarorc" data-id="${id}">${esc(C.catMap(ix).get(id)?.nome || '')} ${icon('plus')}</button>`).join(' ')}</div>` : ''}
+      ${(() => {
+        const pont = C.gastosEntre(ix, d.inicio, d.fim, { porCompra: true }).filter(i => i.pontual);
+        return pont.length ? `<div class="hint" style="margin-top:8px">Fora da sugestão por serem pontuais: ${pont.map(i => `${esc(i.obs || C.catMap(ix).get(i.catId)?.nome || '')} (${esc(fmtMoney(i.valor))})`).join(', ')}.</div>` : '';
+      })()}
       <div class="wf" style="margin-top:12px">
         <div class="kv"><span>Salário</span><span>${money(s.base)}</span></div>
         <div class="kv"><span>Contas fixas e assinaturas</span><span class="nowrap">−&nbsp;${money(s.fixos)}</span></div>
@@ -743,14 +751,16 @@ export function diagnosticoScreen(ctx) {
       const sug = $('#sug', root);
       if (!sug) return;
       const s = C.sugerirOrcamento(ix, d.inicio, d.fim, mes);
-      sug.addEventListener('input', () => {
+      const recalcular = () => {
         const v = $$('[data-cat]', sug).reduce((acc, el) => acc + (parseMoney(el.value) || 0), 0);
         const gd = s.base - s.fixos - s.parcelas - v;
         $('#sug-var', sug).textContent = `−\u00a0${fmtMoney(v)}`;
         const ge = $('#sug-g', sug);
         ge.textContent = fmtMoney(gd);
         ge.className = gd < 0 ? 'bad' : 'good';
-      });
+      };
+      sug.addEventListener('input', recalcular);
+      recalcular();
     },
   };
 }
@@ -816,6 +826,7 @@ export function orcamentoScreen(ctx) {
           <div class="pbar ess"><i style="width:${Math.min(100, (fixosPagos / Math.max(1, fx.total)) * 100).toFixed(1)}%"></i></div>
           <div class="s small ink2">${money(fixosPagos)} pago de ${money(fx.total)} no mês</div></div>` : ''}
         ${o.semLimite ? `<div class="small muted">+ ${money(o.semLimite)} em categorias sem orçamento.</div>` : ''}
+        ${o.pontuais ? `<div class="card tight"><div class="row between"><b>Pontuais</b><span class="num">${money(o.pontuais)}</span></div><div class="small ink2">Fora do controle do orçamento: ${o.pontuaisItens.map(i => esc(i.obs || '')).filter(Boolean).join(', ')}.</div></div>` : ''}
         <div class="card"><div class="card-title"><h3>O mês</h3></div>
           <div class="kv"><span>Salário</span><span>${money(cob.base)}</span></div>
           <div class="kv"><span>Contas fixas e assinaturas</span><span class="nowrap">−&nbsp;${money(cob.fixos)}</span></div>

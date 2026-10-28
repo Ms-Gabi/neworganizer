@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.13.0';
+const VERSION = '0.13.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -210,9 +210,12 @@ const ACTIONS = {
   novacat: () => F.catForm(ctx),
   novopagto: () => F.pagtoForm(ctx),
   editpagto: (d) => F.pagtoForm(ctx, D.get(d.id)),
-  usarorc: async () => { await S.usarOrcamento(view); state.recalcOrc = false; },
+  usarorc: async () => { await S.usarOrcamento(view); state.recalcOrc = false; state.foraOrc = null; },
+  // take a category out of the suggested budget, or bring it back
+  tirarorc: (d) => { (state.foraOrc ||= new Set()).add(d.id); render(); },
+  voltarorc: (d) => { state.foraOrc?.delete(d.id); render(); },
   // the suggestion again, from the data as it is now (the card bill imported after the diagnosis)
-  recalcorc: () => { state.recalcOrc = true; render(); toast('Recalculado. Confira e toque em Atualizar orçamento.'); },
+  recalcorc: () => { state.recalcOrc = true; state.foraOrc = null; render(); toast('Recalculado. Confira e toque em Atualizar orçamento.'); },
   // essential (never cut) or choice (15% less): on the category itself
   alternaressencial: async (d) => {
     const cm = C.catMap(D.ix());

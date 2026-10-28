@@ -88,6 +88,7 @@ export function quickAdd(ctx, preset = {}) {
     pagto: editing?.pagto ?? ult.pagto ?? null,
     parcelado: isParc,
     daMeta: editing?.daMeta || null,
+    pontual: !!editing?.pontual,
     n: editing?.n || 2,
     obs: editing?.obs || editing?.texto || preset.obs || '',
     auto: !editing?.catId,
@@ -169,6 +170,7 @@ export function quickAdd(ctx, preset = {}) {
         return `<div class="switch"><span>Paguei com dinheiro guardado?<br><span class="hint">Ex.: o carro quebrou e saiu da reserva. Não sai do salário; sai da meta.</span></span><input type="checkbox" id="qa-reserva" aria-label="Paguei com dinheiro guardado" ${st.daMeta ? 'checked' : ''}></div>
         ${st.daMeta ? `<div class="field"><span class="lbl">De qual meta?</span><div class="chips scroll">${chips(ms.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.daMeta, 'dameta')}</div></div>` : ''}`;
       })() : ''}
+      ${st.tipo === 'gasto' ? `<div class="switch"><span>Gasto pontual?<br><span class="hint">Não se repete (ex.: conserto do carro). Conta nos gastos, mas fica fora do orçamento sugerido e do controle do mês.</span></span><input type="checkbox" id="qa-pontual" aria-label="Gasto pontual" ${st.pontual ? 'checked' : ''}></div>` : ''}
     `;
   }
   render();
@@ -213,6 +215,7 @@ export function quickAdd(ctx, preset = {}) {
     if (e.target.id === 'qa-cat') { st.catId = e.target.value || null; st.auto = false; }
     if (e.target.id === 'qa-data' && e.target.value) { st.data = e.target.value; render(); }
     if (e.target.id === 'qa-parc') { st.parcelado = e.target.checked; render(); }
+    if (e.target.id === 'qa-pontual') { st.pontual = e.target.checked; }
     if (e.target.id === 'qa-reserva') { st.daMeta = e.target.checked ? ((D.ix().meta || []).find(m => !m.arquivada)?.id || null) : null; render(); }
     if (e.target.id === 'qa-n') { st.n = Math.min(48, Math.max(2, parseInt(e.target.value, 10) || 2)); render(); }
   });
@@ -260,9 +263,9 @@ export function quickAdd(ctx, preset = {}) {
 
     let saved;
     if (isParc) {
-      saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
+      saved = await D.save({ ...editing, valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null, pontual: st.pontual });
     } else if (st.parcelado && st.tipo === 'gasto') {
-      saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null });
+      saved = await D.save({ kind: 'parc', valorTotal: v, n: st.n, data: st.data, catId, pagto: st.pagto, obs, daMeta: st.daMeta || null, pontual: st.pontual });
       // a purchase (or a captured pendente) that turned out to be in installments becomes the plan
       if (editing) await D.remove(editing.id);
     } else {
@@ -271,6 +274,7 @@ export function quickAdd(ctx, preset = {}) {
         fixoId: st.tipo === 'fixa' ? st.fixoId : null, metaId: st.tipo === 'aporte' ? st.metaId : null,
         pagto: st.tipo === 'gasto' || st.tipo === 'fixa' ? st.pagto : null, obs, pendente: false,
         daMeta: st.tipo === 'gasto' ? st.daMeta || null : null,
+        pontual: st.tipo === 'gasto' && st.pontual,
       };
       const { texto, origem, ...rest } = editing || {};
       saved = await D.save({ ...rest, ...fields });
