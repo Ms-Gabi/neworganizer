@@ -233,12 +233,21 @@ export function inicio(ctx) {
     <div class="stack">
       ${sobraCard}
       ${p === 'mes' && orc ? (() => {
-        const top = orc.rows.filter(r => !r.essencial).sort((a, b) => (b.pct || 0) - (a.pct || 0)).slice(0, 3);
+        // the same numbers as Acompanhar: free for choices, then choices and essentials
+        const a = C.acompanhamentoDoMes(ix, mes, hoje);
+        const totEsc = a.livreEscolhas + a.gastoEsc;
+        const totEss = a.reservaEss + a.gastoEss;
+        const linha = (nome, g, t, cls) => `<div style="margin-top:10px"><div class="row between small"><b>${nome}</b><span class="num nowrap">${money(g, { short: true })} <span class="muted">of ${money(Math.max(0, t), { short: true })}</span></span></div>
+          <div class="pbar ${cls}" style="margin:5px 0 0"><i style="width:${(t > 0 ? Math.min(100, Math.max(g > 0 ? 3 : 0, (g / t) * 100)) : 0).toFixed(1)}%"></i></div></div>`;
+        const esc2 = a.gastoEsc > totEsc ? 'passou' : a.gastoEsc > totEsc * a.ritmo ? 'atencao' : '';
         return `<button class="card" data-act="go" data-to="#/acompanhar" style="width:100%;text-align:left">
           <div class="card-title"><h3>Budget</h3><span class="link">See all</span></div>
-          <div class="orc-top">${V.anelOrcamento(orc, { tamanho: 104, en: true })}
-            <div class="grow" style="min-width:0">${top.map(r => `<div style="margin-bottom:6px"><div class="row between small"><span class="ellipsis">${esc(r.cat?.nome || '')}</span><span class="num ${r.estado === 'passou' ? 'bad' : r.estado === 'atencao' ? 'warn' : ''}">${money(r.gasto, { short: true })}<span class="muted">/${money(r.limite, { short: true })}</span></span></div>${V.barraRitmo(r, orc.ritmo)}</div>`).join('') || '<div class="small ink2">No choices with a budget yet.</div>'}</div>
-          </div></button>`;
+          ${a.resta < 0 ? `<div class="mid bad">Over by ${money(-a.resta)}</div><div class="small ink2">Only essentials for now.</div>`
+            : `<div class="small ink2">Free for choices</div><div class="mid ${a.livreEscolhas < 0 ? 'bad' : ''}">${money(a.livreEscolhas)}</div>
+              ${a.porDiaPode != null && a.livreEscolhas >= 0 ? `<div class="small"><b>${money(a.porDiaPode)} a day</b> <span class="ink2">for ${a.restam} ${a.restam === 1 ? 'day' : 'days'}</span></div>` : ''}`}
+          ${linha('Choices', a.gastoEsc, totEsc, esc2)}
+          ${totEss ? linha('Essentials', a.gastoEss, totEss, `ess ${a.gastoEss > totEss ? 'acima' : ''}`) : ''}
+        </button>`;
       })() : ''}
       ${aPagarCard}
       ${avisos.join('')}
