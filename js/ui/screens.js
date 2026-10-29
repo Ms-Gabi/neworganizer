@@ -915,7 +915,8 @@ function acompanharMes(ctx) {
       <div style="margin:10px 0 8px">${V.barraRitmo({ limite: a.pote, gasto: a.gasto, estado: estadoPote }, a.ritmo)}</div>
       ${destaque}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
-      ${atual ? '<div class="hint" style="margin-top:6px">O tracinho na barra é onde você deveria estar hoje.</div>' : ''}
+      ${atual && a.pendentes ? `<button class="notice warn" data-act="go" data-to="#/pendentes" style="width:100%;text-align:left;margin-top:8px">${icon('inbox')} <span><b>${a.pendentes} ${a.pendentes === 1 ? 'compra' : 'compras'} em Pendentes</b> ainda não ${a.pendentes === 1 ? 'entra' : 'entram'} aqui. Toque para classificar.</span></button>` : ''}
+      <div class="hint" style="margin-top:6px">"Já gastei" é só o dia a dia (mercado, delivery, combustível...). Contas fixas e fatura ficam em Contas do mês, mais abaixo.${atual ? ' O tracinho na barra é onde você deveria estar hoje.' : ''}</div>
     </div>`;
 
   // 2. day by day: the last 7 days as a list, then the weeks of the month, against one reference per day
