@@ -496,6 +496,18 @@ test('the tracker shows what is left per day and each category against its limit
   assert.equal(a.serie.find(x => x.dia === '2026-09-20').futuro, true);
 });
 
+test('the money per day leaves what the essentials still need aside', () => {
+  const { recs, cats } = eu();
+  recs.push(rec('plano', { mes: '2026-09', limites: { [cats.mercado.id]: 100000, [cats.delivery.id]: 30000 } }));
+  recs.push(lanc({ valor: 30000, data: '2026-09-03', catId: cats.mercado.id }));
+  recs.push(lanc({ valor: 10000, data: '2026-09-04', catId: cats.delivery.id }));
+  const a = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(a.reservaEss, 70000, 'the market still needs 700');
+  assert.equal(a.livreEscolhas, a.pote - 100000 - 10000);
+  assert.equal(a.porDiaPode, Math.floor(a.livreEscolhas / 21));
+  assert.equal(a.serie.find(x => x.dia === '2026-09-03').essencial, 30000, 'the market shows apart in the daily bars');
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
