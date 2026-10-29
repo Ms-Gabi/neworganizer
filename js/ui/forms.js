@@ -439,6 +439,36 @@ export function baseSheet(ctx) {
   });
 }
 
+// What was already in the account when the month began (before the salary),
+// so the money of the month matches the bank. One per month; 0 removes it.
+export function saldoAntesSheet(ctx) {
+  const ix = D.ix();
+  const mes = thisMonth();
+  const { de } = C.periodoDoMes(mes);
+  const old = (ix.renda || []).find(r => r.tipo === 'saldo' && mesDe(r.data) === mes);
+  const sheet = openSheet(`
+    <div class="sheet-head"><h2 class="h3">Saldo antes do salário</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
+    <form class="stack" id="sa">
+      ${moneyInput('sa-valor', old?.valor || 0, { autofocus: true })}
+      <p class="small ink2" style="margin:0">Quanto já estava na conta no dia ${esc(fmtDate(addDays(de, -1)))}, antes do salário cair (o saldo do dia no extrato). Assim o app mostra o mesmo dinheiro que o banco. Não conta como renda.</p>
+      <button class="btn" type="submit">Salvar</button>
+      ${old ? '<button class="btn ghost" type="button" data-rm>Tirar</button>' : ''}
+    </form>`);
+  sheet.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-x]')) closeSheet();
+    if (e.target.closest('[data-rm]') && old) { await D.remove(old.id); closeSheet(); toast('Saldo tirado'); }
+  });
+  $('#sa', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = parseMoney($('#sa-valor', sheet).value);
+    if (v == null || v < 0) return;
+    if (!v && old) await D.remove(old.id);
+    else if (v) await D.save({ ...(old || { kind: 'renda', tipo: 'saldo', data: de, obs: 'Saldo antes do salário' }), valor: v });
+    closeSheet();
+    toast('Saldo salvo');
+  });
+}
+
 // Freela: most of it goes to saving. The app nudges when curtir grows.
 export function freelaSheet(ctx, renda) {
   const ix = D.ix();

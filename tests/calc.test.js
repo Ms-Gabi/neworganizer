@@ -545,6 +545,19 @@ test('the tracker matches Home: card purchases wait for the bill, money paid bac
   assert.equal(a.reservaEss, 100000, 'the market still needs its whole budget from this month');
 });
 
+test('money already in the account before the salary counts in what I have, never as income', () => {
+  const { recs } = eu();
+  const antes = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-05');
+  recs.push(rec('renda', { tipo: 'saldo', valor: 53836, data: '2026-09-01' }));
+  const ix = C.index(recs);
+  const s = C.sobraDoMes(ix, '2026-09', '2026-09-05');
+  assert.equal(s.tenho - antes.tenho, 53836);
+  assert.equal(s.sobra - antes.sobra, 53836);
+  assert.equal(s.salario, antes.salario, 'not salary');
+  assert.equal(C.rendasDoMes(ix, '2026-09').total, C.rendasDoMes(C.index(recs.slice(0, -1)), '2026-09').total, 'not income');
+  assert.equal(C.paraODiaADia(ix, '2026-09', '2026-09-05').saldoAntes, 53836);
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });

@@ -103,16 +103,18 @@ export function baseDe(ix, mes) {
 
 // Income: salary (base) and freelas. A reimbursement (someone paying me
 // back) is never income: it lowers the cost of what it refers to.
-const ehSalario = (r) => r.tipo !== 'freela' && r.tipo !== 'reembolso';
+const ehSalario = (r) => r.tipo !== 'freela' && r.tipo !== 'reembolso' && r.tipo !== 'saldo';
 
 export function rendasDoMes(ix, mes) {
   const items = list(ix, 'renda').filter(r => mesDe(r.data) === mes);
   const base = sum(items.filter(ehSalario));
   const freela = sum(items.filter(r => r.tipo === 'freela'));
   const reembolso = sum(items.filter(r => r.tipo === 'reembolso'));
+  // money already in the account when the month began (before the salary): not income, but it is there
+  const saldoAntes = sum(items.filter(r => r.tipo === 'saldo'));
   const curtir = sum(items.filter(r => r.tipo === 'freela' && r.separado), r => r.curtir || 0);
   const pendentes = items.filter(r => r.tipo === 'freela' && !r.separado);
-  return { items, base, freela, reembolso, curtir, pendentes, total: base + freela };
+  return { items, base, freela, reembolso, saldoAntes, curtir, pendentes, total: base + freela };
 }
 
 function rendasEntre(ix, de, ate) {
@@ -666,7 +668,8 @@ export function sobraDoMes(ix, mes, hoje) {
   const usado = total + guardado;
   return {
     // what I have now (came in − went out), and what is left once the bills still to come are paid
-    salario, recebido: rendas.base > 0, gastos, aVir, total, guardado, tenho: salario - gastos - guardado, sobra: salario - usado,
+    salario, recebido: rendas.base > 0, saldoAntes: rendas.saldoAntes, gastos, aVir, total, guardado,
+    tenho: salario + rendas.saldoAntes - gastos - guardado, sobra: salario + rendas.saldoAntes - usado,
     faturasPagas, faturasAPagar, noCartao, daReserva,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
@@ -688,7 +691,7 @@ export function paraODiaADia(ix, mes, hoje) {
   const fixos = sum(fixosItens.filter(i => !i.noCartao), i => i.valor);
   const parcelas = sum(gastosEntre(ix, de, ate).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto) && !i.daMeta));
   const faturas = s.faturasPagas + s.faturasAPagar;
-  return { salario: s.salario, faturas, faturasPagas: s.faturasPagas, fixos, fixosItens, parcelas, livre: s.salario - faturas - fixos - parcelas };
+  return { salario: s.salario, saldoAntes: s.saldoAntes, faturas, faturasPagas: s.faturasPagas, fixos, fixosItens, parcelas, livre: s.salario + s.saldoAntes - faturas - fixos - parcelas };
 }
 
 // Everything still to pay this month, in one list: fixed bills (and diárias)

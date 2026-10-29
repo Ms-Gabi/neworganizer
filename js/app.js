@@ -20,7 +20,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.19.1';
+const VERSION = '0.20.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -206,6 +206,7 @@ const ACTIONS = {
   virarassinatura: (d) => F.fixoForm(ctx, null, { assinatura: true, nome: d.nome, valor: Number(d.valor), dia: Number(d.dia), desde: thisMonth() }),
   recebi: () => F.recebiSheet(ctx),
   base: () => F.baseSheet(ctx),
+  saldoantes: () => F.saldoAntesSheet(ctx),
   novameta: () => F.metaForm(ctx),
   editmeta: (d) => F.metaForm(ctx, D.get(d.id)),
   aportar: (d) => F.quickAdd(ctx, { tipo: 'aporte', metaId: d.id }),
