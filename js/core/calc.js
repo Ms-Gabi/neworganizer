@@ -714,6 +714,14 @@ export function aPagarDoMes(ix, mes, hoje) {
       out.push({ tipo: 'fatura', id: c.id, nome: c.nome, vence: f.vence, valor: f.falta, falta: f.falta, status: f.status, cartao: c });
     }
   }
+  // installments off the card (debit, boleto) still to come this month: they leave on their own date
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  const cm = catMap(ix);
+  if (hoje && hoje < fim) {
+    for (const i of gastosEntre(ix, addDays(hoje, 1), fim).filter(x => x.grupo === 'parcela' && !ids.has(x.pagto))) {
+      out.push({ tipo: 'parcela', id: i.id, nome: i.obs || cm.get(i.catId)?.nome || 'Parcela', vence: i.data, valor: i.valor, falta: i.valor, i: i.i, n: i.n, daMeta: !!i.daMeta });
+    }
+  }
   return out.sort((a, b) => ((a.vence || '9') < (b.vence || '9') ? -1 : 1));
 }
 
