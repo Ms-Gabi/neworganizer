@@ -935,10 +935,10 @@ function acompanharMes(ctx) {
   const doDia = sel ? C.gastosEntre(ix, sel, sel, { porCompra: true }).filter(i => i.grupo === 'variavel') : [];
   const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const nomeDia = (d) => (d === hoje ? 'hoje' : `${SEM[new Date(`${d}T12:00:00`).getDay()]} ${esc(fmtDateShort(d))}`);
-  const barra = (v, r, max) => `<span class="dr-barra"><i class="${r > 0 && v > r ? 'acima' : ''}" style="width:${pctDe(v, max).toFixed(1)}%"></i>${r > 0 ? `<b style="left:${pctDe(r, max).toFixed(1)}%"></b>` : ''}</span>`;
+  // the full bar is the limit: under it, filled in proportion; over it, full and red
+  const barra = (v, r) => `<span class="dr-barra"><i class="${r > 0 && v > r ? 'acima' : ''}" style="width:${(r > 0 ? Math.min(100, (v / r) * 100) : v > 0 ? 100 : 0).toFixed(1)}%"></i></span>`;
   const passadosSerie = a.serie.filter(x => !x.futuro);
   const ultimos = (atual ? passadosSerie.slice(-7) : []).reverse();
-  const maxD = Math.max(1, ref * 1.5, ...ultimos.map(x => x.valor));
   const semanas = [];
   for (let k = 0; k < a.serie.length; k += 7) {
     const sem = a.serie.slice(k, k + 7);
@@ -946,19 +946,18 @@ function acompanharMes(ctx) {
     if (!dias.length) break;
     semanas.push({ de: sem[0].dia, ate: sem[sem.length - 1].dia, valor: dias.reduce((t, x) => t + x.valor, 0), ess: dias.reduce((t, x) => t + x.essencial, 0), limite: a.metaDia * sem.length, atual: dias.length < sem.length || sem.some(x => x.dia === hoje) });
   }
-  const maxW = Math.max(1, ...semanas.map(w => Math.max(w.valor, w.limite * 1.2)));
   const porDiaCard = `<div class="card">
       <div class="card-title"><h3>${atual ? 'Últimos 7 dias' : 'Semana a semana'}</h3><span class="small ink2">escolhas</span></div>
       ${ultimos.length ? `<div class="dias-lista">${ultimos.map(x => `<button class="dia-row ${x.dia === sel ? 'sel' : ''}" data-act="trackdia" data-d="${x.dia}">
-          <span class="dr-dia">${nomeDia(x.dia)}</span>${barra(x.valor, ref, maxD)}<span class="dr-v num ${ref > 0 && x.valor > ref ? 'bad' : ''}">${money(x.valor, { short: true })}</span>
+          <span class="dr-dia">${nomeDia(x.dia)}</span>${barra(x.valor, ref)}<span class="dr-v num ${ref > 0 && x.valor > ref ? 'bad' : ''}">${money(x.valor, { short: true })}</span>
           ${x.essencial ? `<span class="dr-ess">+ ${money(x.essencial, { short: true })} em essenciais</span>` : ''}</button>`).join('')}</div>
-        <div class="hint" style="margin-top:6px">O tracinho é o seu limite de ${money(ref, { short: true })} por dia. Aqui entram também as compras no cartão. Toque num dia para ver as compras.</div>` : ''}
+        <div class="hint" style="margin-top:6px">A barra cheia é o seu limite de ${money(ref, { short: true })} por dia; vermelho passou dele. Aqui entram também as compras no cartão. Toque num dia para ver as compras.</div>` : ''}
       ${sel ? `<div class="track-sel"><div class="row between"><b>${nomeDia(sel)}</b><span class="num">${money(doDia.reduce((t, i) => t + i.valor, 0))}</span></div>
         ${doDia.length ? doDia.map(i => `<button class="item" data-act="edit" data-id="${i.id}"><div class="icirc sm ${tone(i.catId)}">${catIcon(cm.get(i.catId))}</div><div class="grow"><div class="t">${esc(i.obs || cm.get(i.catId)?.nome || 'Gasto')}</div><div class="s">${esc(cm.get(i.catId)?.nome || '')}${i.pontual ? ' · pontual' : ''}</div></div><div class="amt">${money(i.valor)}</div></button>`).join('') : '<div class="small muted">Nada neste dia.</div>'}</div>` : ''}
       ${semanas.length ? `<div class="small ink2" style="margin:${ultimos.length ? '14px' : '0'} 0 4px"><b>Semanas do mês</b></div><div class="dias-lista">${semanas.map(w => `<div class="dia-row">
-          <span class="dr-dia">${w.atual ? '<b>' : ''}${w.de.slice(5, 7) === w.ate.slice(5, 7) ? Number(w.de.slice(8)) : esc(fmtDateShort(w.de))}–${esc(fmtDateShort(w.ate))}${w.atual ? '</b>' : ''}</span>${barra(w.valor, w.limite, maxW)}<span class="dr-v num ${w.limite > 0 && w.valor > w.limite ? 'bad' : ''}">${money(w.valor, { short: true })}</span>
+          <span class="dr-dia">${w.atual ? '<b>' : ''}${w.de.slice(5, 7) === w.ate.slice(5, 7) ? Number(w.de.slice(8)) : esc(fmtDateShort(w.de))}–${esc(fmtDateShort(w.ate))}${w.atual ? '</b>' : ''}</span>${barra(w.valor, w.limite)}<span class="dr-v num ${w.limite > 0 && w.valor > w.limite ? 'bad' : ''}">${money(w.valor, { short: true })}</span>
           ${w.ess ? `<span class="dr-ess">+ ${money(w.ess, { short: true })} em essenciais</span>` : ''}</div>`).join('')}</div>
-        <div class="hint" style="margin-top:6px">Na semana, o tracinho é o planejado para as escolhas (${money(a.metaDia * 7, { short: true })}).</div>` : ''}
+        <div class="hint" style="margin-top:6px">Na semana, a barra cheia é o planejado para as escolhas (${money(a.metaDia * 7, { short: true })}).</div>` : ''}
     </div>`;
 
   // 3. categories: planned x spent, the ones that passed first, then the ones without a budget

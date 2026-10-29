@@ -664,7 +664,6 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .dr-barra { position: relative; height: 10px; border-radius: 99px; background: var(--track); }
 .dr-barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--sage); }
 .dr-barra i.acima { background: var(--primary); }
-.dr-barra b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 2px; }
 .track-sel { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .mini-bars { display: flex; align-items: flex-end; gap: 6px; height: 66px; flex: none; }
 .mini-bars i { width: 12px; border-radius: 4px 4px 2px 2px; background: var(--accent-2); }
