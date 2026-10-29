@@ -139,5 +139,6 @@ export function linhaOrcamento(o) {
 // A category bar with where it should be by today (the small mark).
 export function barraRitmo(r, ritmo) {
   const w = r.limite > 0 ? Math.min(100, (r.gasto / r.limite) * 100) : r.gasto > 0 ? 100 : 0;
-  return `<div class="pbar ${r.essencial ? 'ess' : ''} ${r.estado}"><i style="width:${w.toFixed(1)}%"></i>${r.essencial ? '' : `<b style="left:${(ritmo * 100).toFixed(1)}%"></b>`}</div>`;
+  // the full bar is the limit; being ahead of the pace shows in the color, no mark
+  return `<div class="pbar ${r.essencial ? 'ess' : ''} ${r.estado}"><i style="width:${w.toFixed(1)}%"></i></div>`;
 }
