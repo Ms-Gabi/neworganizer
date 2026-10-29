@@ -789,7 +789,7 @@ export function orcamentoScreen(ctx) {
   const html = `${topbar('Orçamento', { back: false, right: ed.mudou ? '<span class="tag warn">não salvo</span>' : '' })}
     ${monthPicker(mes)}
     <div class="stack orc-criador">
-      <div class="card">
+      <div class="card" id="orc-hero">
         <div class="row between" style="gap:12px">
           <div style="min-width:0"><div class="small ink2">Orçamento do mês</div><div class="big" id="orc-total" style="margin:4px 0">${money(total)}</div>
             <div class="small ink2">fixas ${money(fixos, { short: true })} · parcelas ${money(parcelas, { short: true })} · dia a dia <span id="orc-var">${money(variavel, { short: true })}</span></div></div>
@@ -809,10 +809,13 @@ export function orcamentoScreen(ctx) {
         ${grupos.map(g => `<div class="orc-grupo">${esc(g.nome)}</div>${g.ids.map(linha).join('')}`).join('') || '<div class="small muted">Nenhuma categoria ainda.</div>'}
         ${faltam.length ? `<div class="row" style="gap:8px;margin-top:12px"><select class="input" id="orc-add" aria-label="Categoria para adicionar"><option value="">+ Adicionar categoria...</option>${faltam.map(c => `<option value="${c.id}" data-sug="${sugMap.get(c.id)?.sugestao || 0}">${esc(c.nome)}</option>`).join('')}</select><button class="btn small" data-act="orcadd">Adicionar</button></div>` : ''}
       </div>
-      <div class="orc-rodape">
-        <div><span>Renda</span><b class="good">${money(renda, { short: true })}</b></div>
-        <div><span>Planejado</span><b id="orc-rod-plan">${money(total, { short: true })}</b></div>
-        <div><span>Para guardar</span><b id="orc-rod-sobra" class="${guardar < 0 ? 'bad' : ''}">${money(guardar, { short: true })}</b></div>
+      <div class="orc-fixo" id="orc-fixo" aria-hidden="true">
+        <div class="orc-fixo-in">
+          <div><span>Planejado</span><b id="orc-rod-plan">${money(total, { short: true })}</b></div>
+          <div><span>Para guardar</span><b id="orc-rod-sobra" class="${guardar < 0 ? 'bad' : 'good'}">${money(guardar, { short: true })}</b></div>
+          <div><span>do salário</span><b id="orc-rod-pct" class="${guardar < 0 ? 'bad' : ''}">${renda > 0 ? Math.round((total / renda) * 100) : 0}%</b></div>
+        </div>
+        <div class="pbar" style="margin:6px 0 0;height:6px"><i id="orc-rod-barra" style="width:${renda > 0 ? Math.min(100, (total / renda) * 100).toFixed(1) : 0}%;background:var(--primary)"></i></div>
       </div>
       <button class="btn" data-act="salvarorc">Salvar orçamento de ${esc(fmtMonth(mes))}</button>
       ${renda <= 0 ? notice('Coloque seu salário para ver quanto sobra para guardar.', { ic: 'coins', act: 'base' }) : ''}
@@ -822,6 +825,9 @@ export function orcamentoScreen(ctx) {
     mount(root) {
       const box = $('.orc-criador', root);
       if (!box) return;
+      // the totals stay pinned to the top of the screen once the big card scrolls away
+      const fixo = $('#orc-fixo', box);
+      new IntersectionObserver(([e]) => fixo.classList.toggle('on', !e.isIntersecting)).observe($('#orc-hero', box));
       box.addEventListener('input', (e) => {
         const id = e.target.dataset?.orc;
         if (!id) return;
@@ -834,10 +840,12 @@ export function orcamentoScreen(ctx) {
         $('#orc-total', box).textContent = fmtMoney(tot);
         $('#orc-var', box).textContent = fmtMoney(vari, { short: true });
         $('#orc-rod-plan', box).textContent = fmtMoney(tot, { short: true });
-        const rs = $('#orc-rod-sobra', box); rs.textContent = fmtMoney(sob, { short: true }); rs.className = sob < 0 ? 'bad' : '';
+        const rs = $('#orc-rod-sobra', box); rs.textContent = fmtMoney(sob, { short: true }); rs.className = sob < 0 ? 'bad' : 'good';
         const so = $('#orc-sobra', box); so.textContent = sob < 0 ? `passa ${fmtMoney(-sob)} do salário` : `${fmtMoney(sob)} para guardar`; so.className = sob < 0 ? 'bad' : 'good';
         const pr = renda > 0 ? (tot / renda) * 100 : 0;
         $('#orc-barra', box).style.width = `${Math.min(100, pr).toFixed(1)}%`;
+        $('#orc-rod-barra', box).style.width = `${Math.min(100, pr).toFixed(1)}%`;
+        const rp = $('#orc-rod-pct', box); rp.textContent = `${Math.round(pr)}%`; rp.className = sob < 0 ? 'bad' : '';
         $('#orc-anel', box).setAttribute('stroke-dasharray', `${Math.min(100, pr).toFixed(2)} ${(100 - Math.min(100, pr)).toFixed(2)}`);
         const op = $('#orc-pct', box); op.textContent = `${Math.round(pr)}%`; op.className = sob < 0 ? 'bad' : '';
         for (const [k, v] of Object.entries(ed.valores)) {

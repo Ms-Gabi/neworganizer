@@ -623,10 +623,12 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .money-mini { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-2); font-size: 14px; flex: none; }
 .money-mini input { width: 92px; text-align: right; font: inherit; font-weight: 600; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
 .money-mini input:focus { outline: 2px solid var(--accent); }
-.orc-rodape { position: sticky; bottom: calc(var(--nav-h) + 8px); z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; box-shadow: var(--shadow); }
-.orc-rodape div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.orc-rodape span { font-size: 11.5px; color: var(--ink-2); }
-.orc-rodape b { font-size: 15px; white-space: nowrap; }
+.orc-fixo { position: fixed; z-index: 20; top: calc(env(safe-area-inset-top) + 8px); left: 50%; width: min(488px, calc(100% - 32px)); transform: translate(-50%, -140%); transition: transform .2s ease; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; box-shadow: var(--shadow); }
+.orc-fixo.on { transform: translate(-50%, 0); }
+.orc-fixo-in { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.orc-fixo-in div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.orc-fixo-in span { font-size: 11.5px; color: var(--ink-2); }
+.orc-fixo-in b { font-size: 16px; white-space: nowrap; }
 .mini-bars { display: flex; align-items: flex-end; gap: 6px; height: 66px; flex: none; }
 .mini-bars i { width: 12px; border-radius: 4px 4px 2px 2px; background: var(--accent-2); }
 .mini-bars i.on { background: var(--primary); }
