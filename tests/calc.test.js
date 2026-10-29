@@ -508,6 +508,14 @@ test('the money per day leaves what the essentials still need aside', () => {
   assert.equal(a.serie.find(x => x.dia === '2026-09-03').essencial, 30000, 'the market shows apart in the daily bars');
 });
 
+test('a refund lowers only its own category in the tracker, never the whole spending', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 790, data: '2026-09-03', catId: cats.mercado.id }));
+  recs.push(rec('renda', { tipo: 'reembolso', valor: 5000, data: '2026-09-04', catId: cats.delivery.id }));
+  const a = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(a.gasto, 790);
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
