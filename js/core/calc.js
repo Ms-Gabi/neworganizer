@@ -818,10 +818,17 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const cm = catMap(ix);
   const plano = planoDe(ix, mes);
   const lim = plano?.limites || {};
-  const dd = paraODiaADia(ix, mes, hoje);
   const guardarPlano = plano?.guardar || 0;
-  const pote = dd.livre - guardarPlano;
   const { de, ate, fim } = periodoDoMes(mes, hoje);
+  // the money as in the bank (same as Home): what is left after everything that
+  // left the account and the bills still to come, minus what I still plan to save.
+  // Card purchases come out with next month's bill, so they are not spent yet here.
+  const s = sobraDoMes(ix, mes, hoje);
+  const idsC = new Set(cartoes(ix).map(c => c.id));
+  const caixa = gastosEntre(ix, de, ate).filter(i => i.grupo === 'variavel' && !idsC.has(i.pagto) && !i.daMeta && !i.reembolso);
+  const gastoCaixa = sum(caixa);
+  const resta = s.sobra - Math.max(0, guardarPlano - s.guardado);
+  const pote = resta + gastoCaixa;
   const dias = daysBetween(de, fim) + 1;
   const passados = Math.min(dias, daysBetween(de, ate) + 1);
   const ritmo = passados / dias;
@@ -833,8 +840,7 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   // one-offs (a gift, the car repair) stay out of the categories, but the money is gone all the same
   const pontuaisItens = gastosEntre(ix, de, ate, { porCompra: true }).filter(i => i.grupo === 'variavel' && !i.daMeta && i.pontual && !i.reembolso);
   const pontuais = sum(pontuaisItens);
-  const gasto = sum([...g.values()], v => Math.max(0, v)) + pontuais;
-  const resta = pote - gasto;
+  const gasto = gastoCaixa;
   // days left counting today: today can still be spent
   const restam = hoje && hoje <= fim ? daysBetween(hoje, fim) + 1 : 0;
   // essentials (market, fuel) are paid no matter what: day by day only splits the choices
@@ -869,21 +875,20 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   }).sort((a, b) => (a.limite == null) - (b.limite == null)
     || ((b.estado === 'passou' || b.estado === 'acima') - (a.estado === 'passou' || a.estado === 'acima'))
     || (a.limite != null ? b.gasto / (b.limite || 1) - a.gasto / (a.limite || 1) : b.gasto - a.gasto));
-  // what the essentials still need this month stays reserved
-  const essenciais = cats.filter(c => c.essencial && c.limite != null).map(c => ({ cat: c.cat, falta: Math.max(0, c.limite - c.gasto) })).filter(x => x.falta > 0);
+  // what the essentials still need from this month's money stays reserved
+  const caixaCat = new Map();
+  for (const i of caixa) caixaCat.set(i.catId || null, (caixaCat.get(i.catId || null) || 0) + i.valor);
+  const essenciais = cats.filter(c => c.essencial && c.limite != null).map(c => ({ cat: c.cat, falta: Math.max(0, c.limite - (caixaCat.get(c.catId) || 0)) })).filter(x => x.falta > 0);
   const reservaEss = sum(essenciais, x => x.falta);
-  const gastoEscolhas = sum([...g.entries()].filter(([k]) => !ehEss(k)), ([, v]) => Math.max(0, v));
-  const livreEscolhas = pote - limEss - gastoEscolhas - pontuais - sum(cats.filter(c => c.essencial && c.limite != null && c.gasto > c.limite), c => c.gasto - c.limite) - sum(cats.filter(c => c.essencial && c.limite == null), c => c.gasto);
+  const livreEscolhas = resta - reservaEss;
   const porDiaPode = restam > 0 ? Math.floor(Math.max(0, livreEscolhas) / restam) : null;
   const metaDia = dias > 0 ? Math.round(Math.max(0, pote - limEss) / dias) : 0;
   // the bills of the month: what already left and what is still to come
-  const s = sobraDoMes(ix, mes, hoje);
-  const idsC = new Set(cartoes(ix).map(c => c.id));
   const fx = fixosDoMes(ix, mes).itens.filter(i => !i.cartao && !i.noCartao && (!i.anual || i.venceEsteMes));
   const parcPagas = sum(gastosEntre(ix, de, ate).filter(i => i.grupo === 'parcela' && !idsC.has(i.pagto) && !i.daMeta));
   const contasPagas = sum(fx.filter(i => i.pago), i => i.real || 0) + s.faturasPagas + parcPagas;
   return {
-    plano, pote, livre: dd.livre, guardarPlano, gasto, resta, restam, porDiaPode, dias, passados, ritmo, serie, metaDia, cats,
+    plano, pote, guardarPlano, gasto, resta, restam, porDiaPode, dias, passados, ritmo, serie, metaDia, cats,
     essenciais, reservaEss, livreEscolhas, limEss, pendentes: pendentes(ix).length, pontuais, pontuaisItens,
     guardado: s.guardado, contas: { pagas: contasPagas, faltam: s.aVir }, noCartao: s.noCartao,
   };
