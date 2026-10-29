@@ -881,6 +881,9 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const essenciais = cats.filter(c => c.essencial && c.limite != null).map(c => ({ cat: c.cat, falta: Math.max(0, c.limite - (caixaCat.get(c.catId) || 0)) })).filter(x => x.falta > 0);
   const reservaEss = sum(essenciais, x => x.falta);
   const livreEscolhas = resta - reservaEss;
+  // what already left the account, split: essentials and choices
+  const gastoEss = sum(caixa.filter(i => ehEss(i.catId)));
+  const gastoEsc = gastoCaixa - gastoEss;
   const porDiaPode = restam > 0 ? Math.floor(Math.max(0, livreEscolhas) / restam) : null;
   const metaDia = dias > 0 ? Math.round(Math.max(0, pote - limEss) / dias) : 0;
   // the bills of the month: what already left and what is still to come
@@ -889,7 +892,7 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const contasPagas = sum(fx.filter(i => i.pago), i => i.real || 0) + s.faturasPagas + parcPagas;
   return {
     plano, pote, guardarPlano, gasto, resta, restam, porDiaPode, dias, passados, ritmo, serie, metaDia, cats,
-    essenciais, reservaEss, livreEscolhas, limEss, pendentes: pendentes(ix).length, pontuais, pontuaisItens,
+    essenciais, reservaEss, livreEscolhas, limEss, gastoEss, gastoEsc, pendentes: pendentes(ix).length, pontuais, pontuaisItens,
     guardado: s.guardado, contas: { pagas: contasPagas, faltam: s.aVir }, noCartao: s.noCartao,
   };
 }
