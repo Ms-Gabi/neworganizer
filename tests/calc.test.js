@@ -474,7 +474,7 @@ test('reimbursements lower the cost of what they refer to and are never income',
   // split by value: 100 of the dinner, 50 of the market, on the purchases' dates
   assert.equal(set.porCat.get(cats.delivery.id), 10000);
   assert.equal(set.porCat.get(cats.mercado.id), 5000);
-  assert.equal(set.porCat.get(cats.farmacia.id), -3000, 'category only: on the day it came in');
+  assert.equal(set.porCat.get(cats.farmacia.id), 0, 'category only, on the day it came in: never below zero');
   assert.equal(set.total, 30000 - 15000 - 3000);
   assert.equal(set.renda, 500000, 'never income');
   assert.equal(C.rendasDoMes(ix, '2026-10').reembolso, 15000);
@@ -809,4 +809,25 @@ test('a one-off cost (car repair) stays out of the suggestion and the budget con
   const o = C.orcamentoDoMes(ix, '2026-10', '2026-10-10');
   assert.deepEqual([o.gasto, o.semLimite, o.pontuais], [20000, 0, 30000]);
   assert.equal(C.resumoDoMes(ix, '2026-10', '2026-10-10').total, 50000, 'still real spending');
+});
+
+test('reimbursements never make a category negative; a card one follows its bill month', () => {
+  const lz = rec('cat', { nome: 'Lazer', grupo: 'variavel', extra: true });
+  const card = rec('pagto', { nome: 'Cartão', tipo: 'credito', fechamento: 26, vencimento: 5 });
+  const bar = lanc({ tipo: 'gasto', valor: 30000, data: '2026-09-20', catId: lz.id, obs: 'Bar', pagto: card.id }); // bill 05/10: October
+  const plano = rec('plano', { mes: '2026-10', limites: { [lz.id]: 20000 } });
+  const recs = [lz, card, plano, bar,
+    // friends paid back their part of the bar: linked to it
+    rec('renda', { tipo: 'reembolso', valor: 20000, data: '2026-10-02', refs: [bar.id] }),
+    // and someone paid back an older outing, not linked, in a month with little Lazer
+    rec('renda', { tipo: 'reembolso', valor: 9000, data: '2026-10-03', catId: lz.id }),
+    lanc({ tipo: 'gasto', valor: 3000, data: '2026-10-10', catId: lz.id, obs: 'Cinema' })];
+  const ix = C.index(recs);
+  // bill view: the bar (300) and its reimbursement (-200) both in October
+  const out = C.periodoDoMes('2026-10');
+  assert.equal(C.resumoEntre(ix, out.de, out.fim).porCat.get(lz.id), 30000 - 20000 - 9000 + 3000);
+  assert.equal(C.resumoEntre(ix, '2026-09-01', '2026-09-30').porCat.get(lz.id) ?? 0, 0, 'September is not negative');
+  // budget (purchase dates): October has the cinema (30) minus 90 paid back: zero, not -60
+  const o = C.orcamentoDoMes(ix, '2026-10', '2026-10-20');
+  assert.equal(o.rows[0].gasto, 0);
 });

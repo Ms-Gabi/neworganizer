@@ -139,7 +139,7 @@ export function reembolsos(ix) {
     alvos.forEach((a, i) => {
       if (!partes[i]) return;
       const fixo = a.kind === 'lanc' && (a.tipo === 'fixa' || cm.get(a.catId)?.grupo === 'fixo');
-      out.push({ id: r.id, _k: 'renda', valor: -partes[i], data: a.kind === 'lanc' ? a.data : r.data, catId: a.catId || null, obs: r.obs ? `Reembolso: ${r.obs}` : 'Reembolso', grupo: fixo ? 'fixo' : 'variavel', reembolso: true, ref: a.id });
+      out.push({ id: r.id, _k: 'renda', valor: -partes[i], data: a.kind === 'lanc' ? a.data : r.data, catId: a.catId || null, obs: r.obs ? `Reembolso: ${r.obs}` : 'Reembolso', grupo: fixo ? 'fixo' : 'variavel', reembolso: true, ref: a.id, pagto: a.kind === 'lanc' ? a.pagto : null });
     });
   }
   return out;
@@ -415,7 +415,11 @@ export function gastosEntre(ix, de, ate, { porCompra = false } = {}) {
       out.push({ id: p.id, _k: 'parc', valor: x.valor, data: dia, compra: x.dia, catId: x.catId, obs: x.obs, pagto: x.pagto, i: x.i, n: x.n, daMeta: p.daMeta || null, pontual: !!p.pontual, grupo: 'parcela' });
     }
   }
-  for (const r of reembolsos(ix)) if (r.data >= de && r.data <= ate) out.push(r);
+  // a reimbursement lands in the same month as the purchase it pays back (a card purchase: its bill's month)
+  for (const r of reembolsos(ix)) {
+    const dia = porCompra || !r.ref ? r.data : diaDoGasto(ix, { pagto: r.pagto, data: r.data });
+    if (dia >= de && dia <= ate) out.push({ ...r, data: dia });
+  }
   return out;
 }
 
@@ -450,6 +454,7 @@ export function resumoEntre(ix, de, ate) {
   const guardado = sum(lancs.filter(l => (l.tipo === 'invest' || l.tipo === 'aporte') && !l.inicial));
   const porCat = new Map();
   for (const i of itens) porCat.set(i.catId || null, (porCat.get(i.catId || null) || 0) + i.valor);
+  for (const [k, v] of porCat) if (v < 0) porCat.set(k, 0); // paid back more than spent: zero, never negative
   return {
     de, ate, dias, itens, total, fixo, parcelas, variavel,
     porDia: Math.round(total / dias),
@@ -713,7 +718,7 @@ export function sugerirOrcamento(ix, de, ate, mes, { cortaExtra = DEFAULTS.corta
     porCat.set(i.catId || null, (porCat.get(i.catId || null) || 0) + i.valor);
   }
   const rows = [...porCat.entries()]
-    .filter(([catId]) => catId && cm.has(catId))
+    .filter(([catId, v]) => catId && cm.has(catId) && v > 0)
     .map(([catId, v]) => {
       const cat = cm.get(catId);
       const real = Math.round((v * 30) / dias);
@@ -753,6 +758,8 @@ export function orcamentoDoMes(ix, mes, hoje) {
   const itens = todos.filter(i => !i.pontual);
   const gasto = new Map();
   for (const i of itens) gasto.set(i.catId, (gasto.get(i.catId) || 0) + i.valor);
+  // being paid back more than was spent in a month never makes a category "earn" money
+  for (const [k, v] of gasto) if (v < 0) gasto.set(k, 0);
   const rows = Object.entries(plano.limites).map(([catId, limite]) => {
     const g = gasto.get(catId) || 0;
     const essencial = !ehExtra(cm, catId);
