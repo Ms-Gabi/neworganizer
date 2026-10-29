@@ -614,7 +614,7 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .pbar.passou i { background: var(--bad); }
 .pbar.acima i { background: var(--bad); }
 .pbar.ess i { background: var(--sage); }
-.pbar.ess.acima i { background: var(--warn); }
+.pbar.ess.acima i { background: var(--bad); }
 .pbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; opacity: .55; }
 .orc-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 0; border-bottom: 1px solid var(--line); color: inherit; }
 .orc-row:last-child { border-bottom: 0; }
