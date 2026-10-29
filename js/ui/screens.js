@@ -777,11 +777,8 @@ export function orcamentoScreen(ctx) {
       <div class="grow" style="min-width:0">
         <div class="row between" style="gap:8px"><b class="ellipsis">${esc(c.nome)}</b>
           <span class="money-mini">R$ <input class="num" data-orc="${id}" data-money inputmode="numeric" value="${esc(fmtMoneyPlain(v))}" aria-label="Orçamento de ${esc(c.nome)}"></span></div>
-        <div class="pbar ${ess ? 'ess' : ''}" style="margin:6px 0 4px"><i data-bar="${id}" style="width:${pctDe(v)}%"></i></div>
-        <div class="row between small ink2" style="gap:8px">
-          <span><button class="tag ${ess ? '' : 'warn'}" data-act="alternaressencial" data-id="${id}" style="border:0">${ess ? 'essencial' : 'escolha'} ⇄</button>${sg ? ` <span class="muted">diagnóstico: ${money(sg.real, { short: true })}/mês</span>` : ''}</span>
-          <span><b data-pct="${id}">${pctDe(v)}%</b> <button class="icon-btn" data-act="orcremover" data-id="${id}" aria-label="Tirar ${esc(c.nome)}" style="width:28px;height:28px;vertical-align:middle">${icon('x')}</button></span>
-        </div>
+        <div class="orc-barra"><div class="pbar ${ess ? 'ess' : ''}"><i data-bar="${id}" style="width:${pctDe(v)}%"></i></div><b data-pct="${id}">${pctDe(v)}%</b></div>
+        <div class="orc-meta"><button class="tag ${ess ? '' : 'warn'}" data-act="alternaressencial" data-id="${id}">${ess ? 'essencial' : 'escolha'} ⇄</button>${sg ? `<span class="muted ellipsis">gastou ${money(sg.real, { short: true })}/mês</span>` : '<span></span>'}<button class="orc-x" data-act="orcremover" data-id="${id}" aria-label="Tirar ${esc(c.nome)}">${icon('x')}</button></div>
       </div>
     </div>`;
   };
@@ -791,18 +788,18 @@ export function orcamentoScreen(ctx) {
     <div class="stack orc-criador">
       <div class="card" id="orc-hero">
         <div class="row between" style="gap:12px">
-          <div style="min-width:0"><div class="small ink2">Orçamento do mês</div><div class="big" id="orc-total" style="margin:4px 0">${money(total)}</div>
-            <div class="small ink2">fixas ${money(fixos, { short: true })} · parcelas ${money(parcelas, { short: true })} · dia a dia <span id="orc-var">${money(variavel, { short: true })}</span></div></div>
+          <div style="min-width:0"><div class="small ink2">Orçamento do mês</div><div class="big" id="orc-total" style="margin:4px 0 2px">${money(total)}</div>
+            <div class="small ink2">de ${money(renda, { short: true })} de salário</div></div>
           ${anelSimples(renda > 0 ? (total / renda) * 100 : 0, guardar < 0 ? 'bad' : '')}
         </div>
         <div class="pbar" style="margin:12px 0 6px"><i id="orc-barra" style="width:${renda > 0 ? Math.min(100, (total / renda) * 100).toFixed(1) : 0}%;background:var(--primary)"></i></div>
-        <div class="row between small ink2"><span>planejado</span><span id="orc-sobra" class="${guardar < 0 ? 'bad' : 'good'}">${guardar < 0 ? `passa ${money(-guardar)} do salário` : `${money(guardar)} para guardar`}</span></div>
+        <div class="row between small ink2"><span>dia a dia <b id="orc-var">${money(variavel, { short: true })}</b></span><span id="orc-sobra" class="${guardar < 0 ? 'bad' : 'good'}">${guardar < 0 ? `passa ${money(-guardar)} do salário` : `${money(guardar)} para guardar`}</span></div>
       </div>
       ${sug ? `<div class="btns"><button class="btn outline small" data-act="orcdiag">${icon('refresh')} Começar pelo diagnóstico</button></div>` : ''}
       <div class="card">
         <div class="card-title"><h3>Já comprometido</h3></div>
-        <div class="orc-cat"><div class="icirc">${icon('receipt')}</div><div class="grow"><div class="row between"><b>Contas fixas</b><span class="num">${money(fixos)}</span></div><div class="small ink2">vem de Contas fixas · <button class="link" data-act="go" data-to="#/fixos">ver</button></div></div></div>
-        <div class="orc-cat"><div class="icirc">${icon('card')}</div><div class="grow"><div class="row between"><b>Parcelas do mês</b><span class="num">${money(parcelas)}</span></div><div class="small ink2">já compradas · <button class="link" data-act="go" data-to="#/cartoes">ver</button></div></div></div>
+        <div class="orc-cat"><div class="icirc">${catIcon({ icone: 'receipt' })}</div><div class="grow"><div class="row between"><b>Contas fixas</b><span class="num">${money(fixos)}</span></div><div class="small ink2">vem de Contas fixas · <button class="link" data-act="go" data-to="#/fixos">ver</button></div></div></div>
+        <div class="orc-cat"><div class="icirc">${catIcon({ icone: 'card' })}</div><div class="grow"><div class="row between"><b>Parcelas do mês</b><span class="num">${money(parcelas)}</span></div><div class="small ink2">já compradas · <button class="link" data-act="go" data-to="#/cartoes">ver</button></div></div></div>
       </div>
       <div class="card">
         <div class="card-title"><h3>Dia a dia</h3><span class="small ink2">toque no valor para mudar</span></div>

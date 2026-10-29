@@ -5,6 +5,7 @@ import * as C from '../core/calc.js';
 import { parseMoney, fmtMoney, fmtMoneyPlain, installments, fmtPct, TOTAL_BPS } from '../core/money.js';
 import { today, mesDe, diaDoMes, setDiaCiclo, addDays, monthOf, addMonths, fmtMonthShort, fmtDate, thisMonth, dateIn } from '../core/dates.js';
 import { icon } from './icons.js';
+import { catIcon } from './views.js';
 import { esc, money, $, $$ } from './dom.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './overlay.js';
 import { sugerirCategoria } from '../core/fatura.js';
@@ -679,7 +680,7 @@ export function catForm(ctx, editing = null) {
         <span class="hint">Ex.: Mercadinhos dentro de Alimentação. Os relatórios somam o grupo e mostram o detalhe.</span></div>
       <label class="switch"><span>Cobrado todo mês?<br><span class="hint">Ex.: plano de saúde da Rajah no cartão. Conta como custo recorrente, que o salário precisa cobrir.</span></span><input type="checkbox" id="cf-rec" ${editing?.recorrente ? 'checked' : ''}></label>
       <label class="switch"><span>É um extra (não essencial)?<br><span class="hint">Conta no Guardado x Extras. Saúde e farmácia nunca são extras.</span></span><input type="checkbox" id="cf-extra" ${editing?.extra ? 'checked' : ''}></label>
-      <div class="field"><span class="lbl">Ícone</span><div class="chips">${ICS.map(i => `<button type="button" class="chip ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${icon(i)}</button>`).join('')}</div></div>
+      <div class="field"><span class="lbl">Ícone</span><div class="chips">${ICS.map(i => `<button type="button" class="chip ${i === st.icone ? 'on' : ''}" data-ic="${i}" aria-label="${i}">${catIcon({ icone: i })}</button>`).join('')}</div></div>
       <button class="btn" type="submit">Salvar</button>
       ${editing ? `<button class="btn danger" type="button" data-arq>${editing.arquivada ? 'Desarquivar' : 'Arquivar'}</button>` : ''}
     </form>`);

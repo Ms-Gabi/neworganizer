@@ -21,8 +21,11 @@ export function monthPicker(mes, { act = 'mes' } = {}) {
   </div>`;
 }
 
+// Canva illustrations (assets/art/cat), one per icon name; the line icon stays as the fallback.
+export const CAT_ART = new Set(['alert', 'bag', 'bolt', 'book', 'bus', 'cap', 'car', 'card', 'cart', 'coffee', 'dots', 'dumbbell', 'eye', 'fork', 'fuel', 'gift', 'heart', 'home', 'lock', 'parking', 'paw', 'phone', 'pill', 'plane', 'play', 'pulse', 'receipt', 'shirt', 'sofa', 'sparkle', 'star', 'ticket', 'wifi', 'wrench']);
 export function catIcon(c) {
-  return icon(c?.icone || 'dots');
+  const k = c?.icone || 'dots';
+  return CAT_ART.has(k) ? `<img class="cat-art" src="assets/art/cat/${k}.png" alt="">` : icon(k);
 }
 
 // A stable soft color per category, for the icon circles in lists.
