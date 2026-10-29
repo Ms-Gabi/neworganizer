@@ -625,6 +625,10 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 
 /* budget creator and tracker */
 .orc-cat { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.orc-fixos { padding: 4px 0 8px 12px; border-left: 2px solid var(--line); margin: 2px 0 6px; }
+.orc-fx { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+.orc-fx.fora > span:first-child, .orc-fx.fora .num { color: var(--muted); text-decoration: line-through; }
+.orc-fx .tag { border: 0; font-size: 11px; padding: 2px 8px; }
 .orc-barra { display: flex; align-items: center; gap: 8px; margin: 5px 0 3px; }
 .orc-barra .pbar { flex: 1; margin: 0; height: 8px; }
 .orc-barra b { font-size: 12.5px; min-width: 34px; text-align: right; color: var(--ink-2); }

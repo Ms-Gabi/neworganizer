@@ -472,6 +472,16 @@ test('the day-to-day money of the month is salary minus bills, and spending does
   assert.equal(d.livre, 480000 - 210000 - 2190, 'the rent as paid; the delivery is what the budget splits');
 });
 
+test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
+  const { recs, aluguel } = eu();
+  recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
+  const antes = C.paraODiaADia(C.index(recs), '2026-09', '2026-09-05');
+  recs[recs.indexOf(aluguel)] = { ...aluguel, pagoNoCartao: true };
+  const depois = C.paraODiaADia(C.index(recs), '2026-09', '2026-09-05');
+  assert.equal(depois.livre - antes.livre, 200000, 'rent leaves the fixed bills');
+  assert.equal(depois.fixosItens.find(i => i.fixo.id === aluguel.id).noCartao, true);
+});
+
 test('reimbursements lower the cost of what they refer to and are never income', () => {
   const { recs, cats } = eu();
   const jantar = lanc({ valor: 20000, data: '2026-09-10', catId: cats.delivery.id, obs: 'Restaurante' });

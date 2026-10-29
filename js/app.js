@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.16.0';
+const VERSION = '0.16.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -238,6 +238,13 @@ const ACTIONS = {
     ed.mudou = false;
     await D.save({ ...(old || { kind: 'plano', mes: ed.mes }), limites });
     toast('Orçamento salvo. Vale deste mês em diante.');
+  },
+  // a fixed bill that comes on the card: the card bill pays it, never count it apart
+  fixocartao: async (d) => {
+    const f = D.get(d.id);
+    if (!f) return;
+    await D.save({ ...f, pagoNoCartao: !f.pagoNoCartao });
+    toast(f.pagoNoCartao ? 'Volta a contar à parte' : 'Marcada: vem na fatura do cartão');
   },
   trackper: (d) => { state.trackPer = d.v; render(); },
   // essential (never cut) or choice (15% less): on the category itself
