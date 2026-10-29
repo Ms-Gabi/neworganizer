@@ -148,7 +148,7 @@ const INTS = ['valor', 'valorTotal', 'valorPrevisto', 'alvo', 'aporteMensal', 'c
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TEXTS = ['nome', 'obs', 'texto', 'frase', 'icone', 'origem', 'tipo', 'grupo', 'cobranca'];
-const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente', 'depois', 'fim', 'varia', 'inicial', 'pontual'];
+const BOOLS = ['pendente', 'voluntario', 'separado', 'extra', 'anual', 'assinatura', 'arquivada', 'arquivado', 'exemplo', 'recorrente', 'depois', 'fim', 'varia', 'inicial', 'pontual', 'pagoNoCartao'];
 
 export function validRec(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;

@@ -311,7 +311,7 @@ const mesmoNome = (a, b) => !!a && !!b && (a === b || b.startsWith(`${a} `) || a
 // A fixed bill that comes on the credit card (a subscription found on the
 // bill, or one whose charges were on a card in the last months).
 export function noCartaoFixo(ix, f, mes) {
-  if (f.cobranca) return true;
+  if (f.cobranca || f.pagoNoCartao) return true;
   const ids = new Set(cartoes(ix).map(c => c.id));
   if (!ids.size) return false;
   const de = periodoDoMes(addMonths(mes, -3)).de;
@@ -682,10 +682,13 @@ export function paraODiaADia(ix, mes, hoje) {
   const s = sobraDoMes(ix, mes, hoje);
   const ids = new Set(cartoes(ix).map(c => c.id));
   const { de, ate } = periodoDoMes(mes);
-  const fixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.cartao && !i.noCartao && (!i.anual || i.venceEsteMes)), i => i.valor);
+  const doMes = fixosDoMes(ix, mes).itens.filter(i => !i.anual || i.venceEsteMes);
+  // the ones that come on the card are inside the bill already
+  const fixosItens = doMes.map(i => ({ fixo: i.fixo, valor: i.valor, noCartao: !!(i.cartao || i.noCartao), marcado: !!i.fixo.pagoNoCartao }));
+  const fixos = sum(fixosItens.filter(i => !i.noCartao), i => i.valor);
   const parcelas = sum(gastosEntre(ix, de, ate).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto) && !i.daMeta));
   const faturas = s.faturasPagas + s.faturasAPagar;
-  return { salario: s.salario, faturas, faturasPagas: s.faturasPagas, fixos, parcelas, livre: s.salario - faturas - fixos - parcelas };
+  return { salario: s.salario, faturas, faturasPagas: s.faturasPagas, fixos, fixosItens, parcelas, livre: s.salario - faturas - fixos - parcelas };
 }
 
 // Everything still to pay this month, in one list: fixed bills (and diárias)

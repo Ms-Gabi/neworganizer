@@ -801,7 +801,9 @@ export function orcamentoScreen(ctx) {
         <div class="card-title"><h3>De onde vem</h3></div>
         <div class="kv"><span>Salário</span><span class="num">${money(dd.salario)}</span></div>
         <div class="kv"><span>Fatura do cartão ${dd.faturas > dd.faturasPagas ? '(a pagar)' : dd.faturas ? '(paga)' : ''} <button class="link" data-act="go" data-to="#/cartoes">ver</button></span><span class="num nowrap">−&nbsp;${money(dd.faturas)}</span></div>
-        <div class="kv"><span>Contas fixas <button class="link" data-act="go" data-to="#/fixos">ver</button></span><span class="num nowrap">−&nbsp;${money(dd.fixos)}</span></div>
+        <div class="kv"><span>Contas fixas fora do cartão</span><span class="num nowrap">−&nbsp;${money(dd.fixos)}</span></div>
+        ${dd.fixosItens.length ? `<div class="orc-fixos">${dd.fixosItens.slice().sort((a, b) => a.noCartao - b.noCartao || b.valor - a.valor).map(i => `<div class="orc-fx ${i.noCartao ? 'fora' : ''}"><span class="ellipsis">${esc(i.fixo.nome)}</span><span class="num">${money(i.valor, { short: true })}</span>${i.noCartao && !i.marcado ? '<span class="tag">no cartão</span>' : `<button class="tag ${i.noCartao ? '' : 'warn'}" data-act="fixocartao" data-id="${i.fixo.id}">${i.noCartao ? 'no cartão ✓' : 'vem no cartão?'}</button>`}</div>`).join('')}
+          <div class="hint" style="margin-top:6px">Toque em "vem no cartão?" nas contas que já estão na fatura, para não contar duas vezes.</div></div>` : ''}
         ${dd.parcelas ? `<div class="kv"><span>Parcelas fora do cartão</span><span class="num nowrap">−&nbsp;${money(dd.parcelas)}</span></div>` : ''}
         <div class="kv total"><span>Para o dia a dia</span><span class="${livre < 0 ? 'bad' : ''}">${money(livre)}</span></div>
         <p class="hint" style="margin:8px 0 0">As parcelas já estão dentro da fatura. O que você comprar no cartão a partir de agora entra na fatura do mês que vem.</p>
