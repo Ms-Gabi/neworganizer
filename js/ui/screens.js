@@ -729,7 +729,7 @@ function rascunhoOrc(ctx, ix, mes) {
   const plano = C.planoDe(ix, mes);
   const sug = sugestaoOrc(ix);
   const valores = C.temOrcamento(plano) ? { ...plano.limites } : Object.fromEntries((sug?.rows || []).map(r => [r.catId, r.sugestao]));
-  ed = ctx.state.orcEdit = { mes, valores, mudou: false };
+  ed = ctx.state.orcEdit = { mes, valores, guardar: plano?.guardar || 0, mudou: false };
   return ed;
 }
 
@@ -764,8 +764,10 @@ export function orcamentoScreen(ctx) {
     g.ids.push(id);
   }
   const variavel = ids.reduce((a, id) => a + (ed.valores[id] || 0), 0);
-  const falta = livre - variavel;
-  const pctLivre = livre > 0 ? (variavel / livre) * 100 : 0;
+  // what I decide to save comes off first; the categories split the rest
+  const pote = livre - (ed.guardar || 0);
+  const falta = pote - variavel;
+  const pctLivre = pote > 0 ? (variavel / pote) * 100 : 0;
   const faltaTxt = (v) => (v < 0 ? `passou ${fmtMoney(-v)}` : `${fmtMoney(v)} sem destino`);
   const pctDe = (v) => (variavel > 0 ? Math.round((v / variavel) * 100) : 0);
   const linha = (id) => {
@@ -789,8 +791,8 @@ export function orcamentoScreen(ctx) {
     <div class="stack orc-criador">
       <div class="card" id="orc-hero">
         <div class="row between" style="gap:12px">
-          <div style="min-width:0"><div class="small ink2">Para o dia a dia</div><div class="big" id="orc-total" style="margin:4px 0 2px">${money(livre)}</div>
-            <div class="small ink2">o que sobra do salário depois do cartão e das contas</div></div>
+          <div style="min-width:0"><div class="small ink2">Para gastar no dia a dia</div><div class="big" id="orc-total" style="margin:4px 0 2px">${money(pote)}</div>
+            <div class="small ink2">depois do cartão, das contas e do que vai guardar</div></div>
           ${anelSimples(pctLivre, falta < 0 ? 'bad' : '', 'distribuído')}
         </div>
         <div class="pbar" style="margin:12px 0 6px"><i id="orc-barra" style="width:${Math.min(100, pctLivre).toFixed(1)}%;background:var(--primary)"></i></div>
@@ -805,7 +807,8 @@ export function orcamentoScreen(ctx) {
         ${dd.fixosItens.length ? `<div class="orc-fixos">${dd.fixosItens.slice().sort((a, b) => a.noCartao - b.noCartao || b.valor - a.valor).map(i => `<div class="orc-fx ${i.noCartao ? 'fora' : ''}"><span class="ellipsis">${esc(i.fixo.nome)}</span><span class="num">${money(i.valor, { short: true })}</span>${i.noCartao && !i.marcado ? '<span class="tag">no cartão</span>' : `<button class="tag ${i.noCartao ? '' : 'warn'}" data-act="fixocartao" data-id="${i.fixo.id}">${i.noCartao ? 'no cartão ✓' : 'vem no cartão?'}</button>`}</div>`).join('')}
           <div class="hint" style="margin-top:6px">Toque em "vem no cartão?" nas contas que já estão na fatura, para não contar duas vezes.</div></div>` : ''}
         ${dd.parcelas ? `<div class="kv"><span>Parcelas fora do cartão</span><span class="num nowrap">−&nbsp;${money(dd.parcelas)}</span></div>` : ''}
-        <div class="kv total"><span>Para o dia a dia</span><span class="${livre < 0 ? 'bad' : ''}">${money(livre)}</span></div>
+        <div class="kv"><span>Guardar este mês</span><span class="money-mini">−&nbsp;R$ <input class="num" id="orc-guardar" data-money inputmode="numeric" value="${esc(fmtMoneyPlain(ed.guardar || 0))}" aria-label="Quanto guardar este mês"></span></div>
+        <div class="kv total"><span>Para gastar no dia a dia</span><span id="orc-pote" class="${pote < 0 ? 'bad' : ''}">${money(pote)}</span></div>
         <p class="hint" style="margin:8px 0 0">As parcelas já estão dentro da fatura. O que você comprar no cartão a partir de agora entra na fatura do mês que vem.</p>
       </div>
       <div class="card">
@@ -815,7 +818,7 @@ export function orcamentoScreen(ctx) {
       </div>
       <div class="orc-fixo" id="orc-fixo" aria-hidden="true">
         <div class="orc-fixo-in">
-          <div><span>Dia a dia</span><b>${money(livre, { short: true })}</b></div>
+          <div><span>Para gastar</span><b id="orc-rod-pote">${money(pote, { short: true })}</b></div>
           <div><span>Distribuído</span><b id="orc-rod-plan">${money(variavel, { short: true })}</b></div>
           <div><span>${falta < 0 ? 'Passou' : 'Falta'}</span><b id="orc-rod-sobra" class="${falta < 0 ? 'bad' : 'good'}">${money(Math.abs(falta), { short: true })}</b></div>
         </div>
@@ -834,13 +837,18 @@ export function orcamentoScreen(ctx) {
       new IntersectionObserver(([e]) => fixo.classList.toggle('on', !e.isIntersecting)).observe($('#orc-hero', box));
       box.addEventListener('input', (e) => {
         const id = e.target.dataset?.orc;
-        if (!id) return;
-        ed.valores[id] = parseMoney(e.target.value) ?? 0;
+        if (e.target.id === 'orc-guardar') ed.guardar = Math.max(0, parseMoney(e.target.value) ?? 0);
+        else if (id) ed.valores[id] = parseMoney(e.target.value) ?? 0;
+        else return;
         ed.mudou = true;
+        const pt = livre - (ed.guardar || 0);
+        $('#orc-total', box).textContent = fmtMoney(pt);
+        const po = $('#orc-pote', box); po.textContent = fmtMoney(pt); po.className = pt < 0 ? 'bad' : '';
+        $('#orc-rod-pote', box).textContent = fmtMoney(pt, { short: true });
         // totals, %, bars and ring follow every keystroke, without redrawing the page
         const vari = Object.entries(ed.valores).filter(([k]) => cm.has(k)).reduce((a, [, v]) => a + (v || 0), 0);
-        const sob = livre - vari;
-        const pr = livre > 0 ? (vari / livre) * 100 : 0;
+        const sob = pt - vari;
+        const pr = pt > 0 ? (vari / pt) * 100 : 0;
         $('#orc-var', box).textContent = fmtMoney(vari, { short: true });
         $('#orc-rod-plan', box).textContent = fmtMoney(vari, { short: true });
         const rs = $('#orc-rod-sobra', box); rs.textContent = fmtMoney(Math.abs(sob), { short: true }); rs.className = sob < 0 ? 'bad' : 'good';
