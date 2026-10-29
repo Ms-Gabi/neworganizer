@@ -917,7 +917,9 @@ function acompanharMes(ctx) {
       ${destaque}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
       ${atual && a.pendentes ? `<button class="notice warn" data-act="go" data-to="#/pendentes" style="width:100%;text-align:left;margin-top:8px">${icon('inbox')} <span><b>${a.pendentes} ${a.pendentes === 1 ? 'compra' : 'compras'} em Pendentes</b> ainda não ${a.pendentes === 1 ? 'entra' : 'entram'} aqui. Toque para classificar.</span></button>` : ''}
-      <div class="hint" style="margin-top:6px">"Já gastei" é só o dia a dia (mercado, delivery, combustível...). Contas fixas e fatura ficam em Contas do mês, mais abaixo.${atual ? ' O tracinho na barra é onde você deveria estar hoje.' : ''}</div>
+      ${a.noCartao ? `<div class="small ink2" style="margin-top:6px">${icon('card')} ${money(a.noCartao)} comprados no cartão este mês: saem na próxima fatura, não daqui.</div>` : ''}
+      ${a.guardarPlano > a.guardado ? `<div class="small ink2" style="margin-top:4px">"Resta" já tira os ${money(a.guardarPlano - a.guardado)} que você ainda vai guardar.</div>` : ''}
+      <div class="hint" style="margin-top:6px">Igual à Início: "Já gastei" é o dia a dia que já saiu da conta (Pix, débito, dinheiro). Contas fixas e fatura ficam em Contas do mês.${atual ? ' O tracinho na barra é onde você deveria estar hoje.' : ''}</div>
     </div>`;
 
   // 2. day by day: the last 7 days as a list, then the weeks of the month, against one reference per day
@@ -943,7 +945,7 @@ function acompanharMes(ctx) {
       ${ultimos.length ? `<div class="dias-lista">${ultimos.map(x => `<button class="dia-row ${x.dia === sel ? 'sel' : ''}" data-act="trackdia" data-d="${x.dia}">
           <span class="dr-dia">${nomeDia(x.dia)}</span>${barra(x.valor, ref, maxD)}<span class="dr-v num ${ref > 0 && x.valor > ref ? 'bad' : ''}">${money(x.valor, { short: true })}</span>
           ${x.essencial ? `<span class="dr-ess">+ ${money(x.essencial, { short: true })} em essenciais</span>` : ''}</button>`).join('')}</div>
-        <div class="hint" style="margin-top:6px">O tracinho é o seu limite de ${money(ref, { short: true })} por dia. Toque num dia para ver as compras.</div>` : ''}
+        <div class="hint" style="margin-top:6px">O tracinho é o seu limite de ${money(ref, { short: true })} por dia. Aqui entram também as compras no cartão. Toque num dia para ver as compras.</div>` : ''}
       ${sel ? `<div class="track-sel"><div class="row between"><b>${nomeDia(sel)}</b><span class="num">${money(doDia.reduce((t, i) => t + i.valor, 0))}</span></div>
         ${doDia.length ? doDia.map(i => `<button class="item" data-act="edit" data-id="${i.id}"><div class="icirc sm ${tone(i.catId)}">${catIcon(cm.get(i.catId))}</div><div class="grow"><div class="t">${esc(i.obs || cm.get(i.catId)?.nome || 'Gasto')}</div><div class="s">${esc(cm.get(i.catId)?.nome || '')}${i.pontual ? ' · pontual' : ''}</div></div><div class="amt">${money(i.valor)}</div></button>`).join('') : '<div class="small muted">Nada neste dia.</div>'}</div>` : ''}
       ${semanas.length ? `<div class="small ink2" style="margin:${ultimos.length ? '14px' : '0'} 0 4px"><b>Semanas do mês</b></div><div class="dias-lista">${semanas.map(w => `<div class="dia-row">

@@ -529,6 +529,22 @@ test('a one-off stays out of the categories but counts in what was spent and wha
   assert.equal(a.serie.find(x => x.dia === '2026-09-04').valor, 3800);
 });
 
+test('the tracker matches Home: card purchases wait for the bill, money paid back counts', () => {
+  const { recs, cats } = eu();
+  recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
+  recs.push(rec('plano', { mes: '2026-09', limites: { [cats.mercado.id]: 100000 }, guardar: 50000 }));
+  recs.push(lanc({ valor: 790, data: '2026-09-03', catId: cats.mercado.id, pagto: 'cc' }));
+  recs.push(lanc({ valor: 2250, data: '2026-09-04', catId: cats.cafe.id }));
+  recs.push(rec('renda', { tipo: 'reembolso', valor: 52200, data: '2026-09-05' }));
+  const ix = C.index(recs);
+  const a = C.acompanhamentoDoMes(ix, '2026-09', '2026-09-10');
+  const h = C.sobraDoMes(ix, '2026-09', '2026-09-10');
+  assert.equal(a.resta, h.sobra - 50000, 'same money as Home, minus what I still plan to save');
+  assert.equal(a.gasto, 2250, 'the card purchase is not spent yet');
+  assert.equal(a.noCartao, 790);
+  assert.equal(a.reservaEss, 100000, 'the market still needs its whole budget from this month');
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
