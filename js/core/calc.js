@@ -830,7 +830,10 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   // by category, each never below zero: a refund lowers only its own category
   const g = new Map();
   for (const i of itens) g.set(i.catId || null, (g.get(i.catId || null) || 0) + i.valor);
-  const gasto = sum([...g.values()], v => Math.max(0, v));
+  // one-offs (a gift, the car repair) stay out of the categories, but the money is gone all the same
+  const pontuaisItens = gastosEntre(ix, de, ate, { porCompra: true }).filter(i => i.grupo === 'variavel' && !i.daMeta && i.pontual && !i.reembolso);
+  const pontuais = sum(pontuaisItens);
+  const gasto = sum([...g.values()], v => Math.max(0, v)) + pontuais;
   const resta = pote - gasto;
   // days left counting today: today can still be spent
   const restam = hoje && hoje <= fim ? daysBetween(hoje, fim) + 1 : 0;
@@ -839,7 +842,7 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const porDia = new Map();
   const porDiaEss = new Map();
   // a refund is not a day with negative spending: it only lowers its category
-  for (const i of itens) {
+  for (const i of [...itens, ...pontuaisItens]) {
     if (i.reembolso) continue;
     const m = ehEss(i.catId) ? porDiaEss : porDia;
     m.set(i.data, (m.get(i.data) || 0) + i.valor);
@@ -870,7 +873,7 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const essenciais = cats.filter(c => c.essencial && c.limite != null).map(c => ({ cat: c.cat, falta: Math.max(0, c.limite - c.gasto) })).filter(x => x.falta > 0);
   const reservaEss = sum(essenciais, x => x.falta);
   const gastoEscolhas = sum([...g.entries()].filter(([k]) => !ehEss(k)), ([, v]) => Math.max(0, v));
-  const livreEscolhas = pote - limEss - gastoEscolhas - sum(cats.filter(c => c.essencial && c.limite != null && c.gasto > c.limite), c => c.gasto - c.limite) - sum(cats.filter(c => c.essencial && c.limite == null), c => c.gasto);
+  const livreEscolhas = pote - limEss - gastoEscolhas - pontuais - sum(cats.filter(c => c.essencial && c.limite != null && c.gasto > c.limite), c => c.gasto - c.limite) - sum(cats.filter(c => c.essencial && c.limite == null), c => c.gasto);
   const porDiaPode = restam > 0 ? Math.floor(Math.max(0, livreEscolhas) / restam) : null;
   const metaDia = dias > 0 ? Math.round(Math.max(0, pote - limEss) / dias) : 0;
   // the bills of the month: what already left and what is still to come
@@ -881,7 +884,7 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const contasPagas = sum(fx.filter(i => i.pago), i => i.real || 0) + s.faturasPagas + parcPagas;
   return {
     plano, pote, livre: dd.livre, guardarPlano, gasto, resta, restam, porDiaPode, dias, passados, ritmo, serie, metaDia, cats,
-    essenciais, reservaEss, livreEscolhas, limEss, pendentes: pendentes(ix).length,
+    essenciais, reservaEss, livreEscolhas, limEss, pendentes: pendentes(ix).length, pontuais, pontuaisItens,
     guardado: s.guardado, contas: { pagas: contasPagas, faltam: s.aVir }, noCartao: s.noCartao,
   };
 }

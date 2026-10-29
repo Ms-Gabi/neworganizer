@@ -171,7 +171,7 @@ export function quickAdd(ctx, preset = {}) {
         return `<div class="switch"><span>Paguei com dinheiro guardado?<br><span class="hint">Ex.: o carro quebrou e saiu da reserva. Não sai do salário; sai da meta.</span></span><input type="checkbox" id="qa-reserva" aria-label="Paguei com dinheiro guardado" ${st.daMeta ? 'checked' : ''}></div>
         ${st.daMeta ? `<div class="field"><span class="lbl">De qual meta?</span><div class="chips scroll">${chips(ms.map(m => ({ id: m.id, nome: m.nome, ic: 'target' })), st.daMeta, 'dameta')}</div></div>` : ''}`;
       })() : ''}
-      ${st.tipo === 'gasto' ? `<div class="switch"><span>Gasto pontual?<br><span class="hint">Não se repete (ex.: conserto do carro). Conta nos gastos, mas fica fora do orçamento sugerido e do controle do mês.</span></span><input type="checkbox" id="qa-pontual" aria-label="Gasto pontual" ${st.pontual ? 'checked' : ''}></div>` : ''}
+      ${st.tipo === 'gasto' ? `<div class="switch"><span>Gasto pontual?<br><span class="hint">Não se repete (ex.: conserto do carro). Conta no que você gastou no mês, mas fica fora das categorias e do orçamento sugerido.</span></span><input type="checkbox" id="qa-pontual" aria-label="Gasto pontual" ${st.pontual ? 'checked' : ''}></div>` : ''}
     `;
   }
   render();

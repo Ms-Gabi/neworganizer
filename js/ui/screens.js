@@ -912,6 +912,7 @@ function acompanharMes(ctx) {
         <div><span>Já gastei</span><b>${money(a.gasto, { short: true })}</b></div>
         <div><span>Resta</span><b class="${a.resta < 0 ? 'bad' : 'good'}">${money(a.resta, { short: true })}</b></div>
       </div>
+      ${a.pontuais ? `<div class="small ink2" style="margin-top:4px">Inclui ${money(a.pontuais)} de gastos pontuais (${a.pontuaisItens.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}).</div>` : ''}
       <div style="margin:10px 0 8px">${V.barraRitmo({ limite: a.pote, gasto: a.gasto, estado: estadoPote }, a.ritmo)}</div>
       ${destaque}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
@@ -1013,7 +1014,7 @@ function acompanharMes(ctx) {
       ${guardarCard}
       ${contasCard}
       ${faturaCard}
-      ${pont.length ? `<div class="card tight"><div class="row between"><b>Pontuais</b><span class="num">${money(pont.reduce((t, i) => t + i.valor, 0))}</span></div><div class="small ink2">Fora do dia a dia: ${pont.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}.</div></div>` : ''}
+      ${pont.length ? `<div class="card tight"><div class="row between"><b>Pontuais</b><span class="num">${money(pont.reduce((t, i) => t + i.valor, 0))}</span></div><div class="small ink2">Fora das categorias, mas já contam em "Já gastei": ${pont.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}.</div></div>` : ''}
       <p class="hint center">Aqui as compras contam pela data em que você comprou (no cartão também).</p>
     </div>`;
   return { html };
