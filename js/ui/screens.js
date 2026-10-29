@@ -899,12 +899,18 @@ function acompanharMes(ctx) {
   const estadoPote = a.resta < 0 ? 'passou' : a.gasto > a.pote * a.ritmo ? 'atencao' : 'ok';
 
   // 1. the top: what there is to spend, what went, what is left per day
+  // the essentials come off visibly: what is left minus what they still need = free for choices
+  const contaEss = a.reservaEss ? `<div class="track-conta">
+        <div class="kv"><span>Resta no mês <span class="muted">(igual à Início)</span></span><span class="num">${money(a.resta)}</span></div>
+        <div class="kv"><span>Separado para essenciais</span><span class="num nowrap">−&nbsp;${money(a.reservaEss)}</span></div>
+        <div class="small muted" style="margin:-2px 0 4px">${a.essenciais.map(x => `${esc(x.cat?.nome || '')} ${esc(fmtMoney(x.falta, { short: true }))}`).join(' · ')}</div>
+        <div class="kv total"><span>Livre para escolhas</span><span class="num ${a.livreEscolhas < 0 ? 'bad' : 'good'}">${money(a.livreEscolhas)}</span></div>
+      </div>` : '';
   const destaque = atual
     ? (a.resta < 0 ? `<div class="track-dia bad">Passou <b>${money(-a.resta)}</b> do planejado para o mês.</div>`
-      : a.restam ? `<div class="track-dia">${a.livreEscolhas < 0 ? `As escolhas já passaram <b>${money(-a.livreEscolhas)}</b>. O que sobra fica para os essenciais.`
-        : `Dá para gastar <b>${money(a.porDiaPode)} por dia</b> em escolhas nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}.`}
-        ${a.reservaEss ? `<div class="small ink2" style="margin-top:6px">Já separado para os essenciais: <b>${money(a.reservaEss)}</b> (${a.essenciais.map(x => `${esc(x.cat?.nome || '')} ${esc(fmtMoney(x.falta, { short: true }))}`).join(' · ')}).</div>`
-          : temPlano && !a.limEss ? '<div class="small ink2" style="margin-top:6px">Coloque mercado, combustível e outros essenciais no orçamento para eles ficarem separados daqui.</div>' : ''}</div>` : '')
+      : a.restam ? `<div class="track-dia">${contaEss}${a.livreEscolhas < 0 ? `As escolhas já passaram <b>${money(-a.livreEscolhas)}</b>: o que resta é dos essenciais.`
+        : `<div class="track-pordia">= <b>${money(a.porDiaPode)} por dia</b> em escolhas nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}</div>`}
+        ${!a.reservaEss && temPlano && !a.limEss ? '<div class="small ink2" style="margin-top:6px">Coloque mercado, combustível e outros essenciais no orçamento para eles ficarem separados daqui.</div>' : ''}</div>` : '')
     : `<div class="track-dia ${a.resta < 0 ? 'bad' : ''}">${a.resta < 0 ? `Passou <b>${money(-a.resta)}</b>` : `Sobrou <b>${money(a.resta)}</b>`} do dia a dia.</div>`;
   const topo = `<div class="card">
       <div class="track-tres">

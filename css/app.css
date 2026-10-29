@@ -655,6 +655,10 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .track-tres b { font-size: 18px; white-space: nowrap; }
 .track-dia { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .track-dia b { font-size: 16px; }
+.track-conta { margin-bottom: 8px; }
+.track-conta .kv { font-size: 14px; }
+.track-conta .kv.total { font-size: 15px; }
+.track-pordia { font-size: 15px; }
 .dias-lista { display: flex; flex-direction: column; }
 .dia-row { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 4px 10px; width: 100%; border: 0; background: none; color: inherit; text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); font: inherit; }
 .dia-row:last-child { border-bottom: 0; }
