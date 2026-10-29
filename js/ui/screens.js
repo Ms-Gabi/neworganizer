@@ -629,6 +629,9 @@ export function diagnosticoScreen(ctx) {
     // categories taken out by hand (×); a budget that exists keeps only its own
     const fora = ctx.state.foraOrc || new Set(orc && !ctx.state.recalcOrc ? s.rows.map(x => x.catId).filter(id => !(id in lim)) : []);
     ctx.state.foraOrc = fora;
+    // what was typed and not saved yet survives any redraw (×, essencial/escolha); a switched category takes its new suggestion
+    const rascunho = ctx.state.orcRascunho || (ctx.state.orcRascunho = {});
+    const valorOrc = (x) => rascunho[x.catId] ?? (ctx.state.recalcOrc || ctx.state.orcSug?.has(x.catId) ? x.sugestao : (lim[x.catId] ?? x.sugestao));
     sugestao = `<div class="card" id="sug">
       <div class="card-title"><h3>Orçamento sugerido</h3>${orc ? '<span class="tag good">ativo</span>' : ''}</div>
       <p class="small ink2" style="margin:0 0 10px">Com base nos ${s.dias} dias do diagnóstico, pela data de cada compra (as do cartão também). <b>Essenciais</b> ficam com o que custam de verdade; <b>escolhas</b> vêm 15% mais baixas. Toque no tipo para trocar.</p>
@@ -639,7 +642,7 @@ export function diagnosticoScreen(ctx) {
         return `<div class="small" style="margin:10px 0 4px"><b>${titulo}</b> <span class="muted">${dica}</span></div>
           <div class="budget-row head"><span>Categoria</span><span class="real">Real/mês</span><span class="right">Orçamento</span></div>
           ${rs.map(x => `<div class="budget-row"><span style="min-width:0"><span class="ellipsis" style="display:block">${esc(x.cat.nome)}</span><button class="tag ${ess ? '' : 'warn'}" data-act="alternaressencial" data-id="${x.catId}" style="border:0;margin-top:3px">${ess ? 'essencial' : 'escolha'} ⇄</button></span><span class="real">${money(x.real, { short: true })}</span>
-            <span class="row" style="gap:4px"><input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(ctx.state.recalcOrc ? x.sugestao : (lim[x.catId] ?? x.sugestao)))}" aria-label="Orçamento de ${esc(x.cat.nome)}"><button class="icon-btn" data-act="tirarorc" data-id="${x.catId}" aria-label="Tirar ${esc(x.cat.nome)} do orçamento" style="width:32px;height:32px">${icon('x')}</button></span></div>`).join('')}`;
+            <span class="row" style="gap:4px"><input class="input num" data-money inputmode="numeric" data-cat="${x.catId}" value="${esc(fmtMoneyPlain(valorOrc(x)))}" aria-label="Orçamento de ${esc(x.cat.nome)}"><button class="icon-btn" data-act="tirarorc" data-id="${x.catId}" aria-label="Tirar ${esc(x.cat.nome)} do orçamento" style="width:32px;height:32px">${icon('x')}</button></span></div>`).join('')}`;
       }).join('')}
       ${fora.size ? `<div class="small ink2" style="margin-top:10px">Fora do orçamento: ${[...fora].map(id => `<button class="chip" data-act="voltarorc" data-id="${id}">${esc(C.catMap(ix).get(id)?.nome || '')} ${icon('plus')}</button>`).join(' ')}</div>` : ''}
       ${(() => {
@@ -759,7 +762,11 @@ export function diagnosticoScreen(ctx) {
         ge.textContent = fmtMoney(gd);
         ge.className = gd < 0 ? 'bad' : 'good';
       };
-      sug.addEventListener('input', recalcular);
+      sug.addEventListener('input', (e) => {
+        const cat = e.target.dataset?.cat;
+        if (cat) (ctx.state.orcRascunho ||= {})[cat] = parseMoney(e.target.value) ?? 0;
+        recalcular();
+      });
       recalcular();
     },
   };
