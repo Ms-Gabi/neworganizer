@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.13.3';
+const VERSION = '0.14.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -43,6 +43,7 @@ const ROUTES = {
   mais: () => S.mais(ctx),
   diagnostico: () => S.diagnosticoScreen(ctx),
   orcamento: () => S.orcamentoScreen(ctx),
+  acompanhar: () => S.acompanharScreen(ctx),
   pendentes: () => S.pendentesScreen(ctx),
   renda: () => S.rendaScreen(ctx),
   fixos: () => S.fixosScreen(ctx),
@@ -50,7 +51,8 @@ const ROUTES = {
   lixeira: () => S.lixeiraScreen(ctx),
   ajustes: () => S.ajustesScreen(ctx),
 };
-const TABS = { inicio: 'inicio', lancamentos: 'lancamentos', cartoes: 'cartoes', fatura: 'cartoes' };
+// the purchases list lives under Acompanhar; the budget creator has its own tab
+const TABS = { inicio: 'inicio', acompanhar: 'acompanhar', lancamentos: 'acompanhar', pendentes: 'acompanhar', orcamento: 'orcamento' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '') || 'inicio';
@@ -91,9 +93,9 @@ function render() {
 function renderNav() {
   nav.innerHTML = `<div class="nav-inner">
     <a href="#/inicio" data-tab="inicio">${icon('home')}Início</a>
-    <a href="#/lancamentos" data-tab="lancamentos">${icon('list')}Lançamentos</a>
+    <a href="#/acompanhar" data-tab="acompanhar">${icon('chart')}Acompanhar</a>
     <button class="fab" data-act="add" aria-label="Novo lançamento">${icon('plus')}</button>
-    <a href="#/cartoes" data-tab="cartoes">${icon('card')}Cartões</a>
+    <a href="#/orcamento" data-tab="orcamento">${icon('sliders')}Orçamento</a>
     <a href="#/mais" data-tab="mais">${icon('dots')}Mais</a>
   </div>`;
 }
@@ -210,12 +212,34 @@ const ACTIONS = {
   novacat: () => F.catForm(ctx),
   novopagto: () => F.pagtoForm(ctx),
   editpagto: (d) => F.pagtoForm(ctx, D.get(d.id)),
-  usarorc: async () => { await S.usarOrcamento(view); state.recalcOrc = false; state.foraOrc = null; state.orcRascunho = null; state.orcSug = null; },
-  // take a category out of the suggested budget, or bring it back
-  tirarorc: (d) => { (state.foraOrc ||= new Set()).add(d.id); render(); },
-  voltarorc: (d) => { state.foraOrc?.delete(d.id); render(); },
-  // the suggestion again, from the data as it is now (the card bill imported after the diagnosis)
-  recalcorc: () => { state.recalcOrc = true; state.foraOrc = null; state.orcRascunho = null; state.orcSug = null; render(); toast('Recalculado. Confira e toque em Atualizar orçamento.'); },
+  // the budget creator: the draft lives in state.orcEdit until Salvar
+  orcremover: (d) => { if (!state.orcEdit) return; delete state.orcEdit.valores[d.id]; state.orcEdit.mudou = true; render(); },
+  orcadd: () => {
+    const sel = document.getElementById('orc-add');
+    const op = sel?.selectedOptions[0];
+    if (!op?.value || !state.orcEdit) return toast('Escolha uma categoria.');
+    state.orcEdit.valores[op.value] = Number(op.dataset.sug) || 0;
+    state.orcEdit.mudou = true;
+    render();
+  },
+  orcdiag: () => {
+    const d = C.diagnostico(D.settings().diagnosticoInicio, today());
+    if (!d?.concluido) return;
+    const s = C.sugerirOrcamento(D.ix(), d.inicio, d.fim, thisMonth());
+    state.orcEdit = { mes: state.mes || thisMonth(), valores: Object.fromEntries(s.rows.map(r => [r.catId, r.sugestao])), mudou: true };
+    render();
+    toast('Valores do diagnóstico. Ajuste e toque em Salvar.');
+  },
+  salvarorc: async () => {
+    const ed = state.orcEdit;
+    if (!ed) return;
+    const limites = Object.fromEntries(Object.entries(ed.valores).filter(([, v]) => v != null && v >= 0));
+    const old = (D.ix().plano || []).find(p => p.mes === ed.mes);
+    ed.mudou = false;
+    await D.save({ ...(old || { kind: 'plano', mes: ed.mes }), limites });
+    toast('Orçamento salvo. Vale deste mês em diante.');
+  },
+  trackper: (d) => { state.trackPer = d.v; render(); },
   // essential (never cut) or choice (15% less): on the category itself
   alternaressencial: async (d) => {
     const cm = C.catMap(D.ix());
@@ -225,9 +249,6 @@ const ACTIONS = {
     const recs = [{ ...c, extra: !virarEssencial }];
     const pai = cm.get(c.pai);
     if (virarEssencial && pai?.extra) recs.push({ ...pai, extra: false });
-    // only this category takes its new suggestion; everything else typed stays
-    (state.orcSug ||= new Set()).add(c.id);
-    if (state.orcRascunho) delete state.orcRascunho[c.id];
     await D.saveMany(recs);
   },
   restaurar: async (d) => { await D.restore(d.id); toast('Restaurado'); },
