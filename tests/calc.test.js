@@ -482,6 +482,20 @@ test('installments off the card still to come show in the to-pay list and in wha
   assert.equal(C.aPagarDoMes(ix, '2026-09', '2026-09-25').filter(x => x.tipo === 'parcela').length, 0, 'gone once its date passed');
 });
 
+test('the tracker shows what is left per day and each category against its limit', () => {
+  const { recs, cats } = eu();
+  recs.push(rec('plano', { mes: '2026-09', limites: { [cats.delivery.id]: 30000 }, guardar: 100000 }));
+  recs.push(lanc({ valor: 40000, data: '2026-09-03', catId: cats.delivery.id }));
+  const a = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(a.pote, 500000 - 202190 - 100000, 'salary minus bills minus what I plan to save');
+  assert.equal(a.gasto, 40000);
+  assert.equal(a.restam, 21, '10 to 30 September, today included');
+  assert.equal(a.porDiaPode, Math.floor((a.pote - 40000) / 21));
+  assert.equal(a.cats[0].estado, 'passou');
+  assert.equal(a.serie.find(x => x.dia === '2026-09-03').valor, 40000);
+  assert.equal(a.serie.find(x => x.dia === '2026-09-20').futuro, true);
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });

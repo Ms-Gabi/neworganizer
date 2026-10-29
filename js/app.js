@@ -19,7 +19,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.16.3';
+const VERSION = '0.17.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -246,6 +246,7 @@ const ACTIONS = {
     await D.save({ ...f, pagoNoCartao: !f.pagoNoCartao });
     toast(f.pagoNoCartao ? 'Volta a contar à parte' : 'Marcada: vem na fatura do cartão');
   },
+  trackdia: (d) => { state.trackDia = state.trackDia === d.d ? null : d.d; render(); },
   trackper: (d) => { state.trackPer = d.v; render(); },
   // essential (never cut) or choice (15% less): on the category itself
   alternaressencial: async (d) => {
