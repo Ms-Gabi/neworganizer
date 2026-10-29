@@ -198,7 +198,14 @@ body.ocultar .v { filter: blur(7px); user-select: none; }
   width: 46px; height: 46px; border-radius: 50%; background: var(--accent-soft); color: var(--primary);
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
-.icirc .cat-art { width: 72%; height: 72%; object-fit: contain; }
+.cat-art { width: 22px; height: 22px; object-fit: contain; flex: none; display: block; }
+.icirc .cat-art { width: 72%; height: 72%; }
+.catrow .cat-art { width: 30px; height: 30px; grid-row: span 2; }
+.chip .cat-art { width: 18px; height: 18px; }
+[data-ic] .cat-art { width: 26px; height: 26px; }
+/* at night the illustrations sit on a light circle so their dark outline still reads */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .icirc:has(> .cat-art) { background: #efe3dd; } }
+:root[data-theme="dark"] .icirc:has(> .cat-art) { background: #efe3dd; }
 .icirc.lg { width: 64px; height: 64px; }
 .icirc.lg .ic { width: 28px; height: 28px; }
 .icirc.xl { width: 84px; height: 84px; }
@@ -321,7 +328,6 @@ textarea.input { min-height: 72px; resize: vertical; }
   font-size: 14px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
 }
 .chip .ic { width: 17px; height: 17px; color: var(--primary); }
-.chip .cat-art { width: 26px; height: 26px; }
 .chip.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .chip.on .ic { color: var(--on-primary); }
 .chip.soft { background: var(--accent-soft); border-color: transparent; color: var(--primary); }
