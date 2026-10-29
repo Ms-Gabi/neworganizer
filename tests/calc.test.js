@@ -514,6 +514,9 @@ test('a refund lowers only its own category in the tracker, never the whole spen
   recs.push(rec('renda', { tipo: 'reembolso', valor: 5000, data: '2026-09-04', catId: cats.delivery.id }));
   const a = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
   assert.equal(a.gasto, 790);
+  recs.push(lanc({ valor: 2250, data: '2026-09-04', catId: cats.cafe.id }));
+  const b = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(b.serie.find(x => x.dia === '2026-09-04').valor, 2250, 'the coffee shows on its day even with a refund that day');
 });
 
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
