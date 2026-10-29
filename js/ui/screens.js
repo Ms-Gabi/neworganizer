@@ -1123,6 +1123,7 @@ export function mais() {
         ${it('#/diagnostico', 'search', 'Diagnóstico', 'Gotinhas, assinaturas, fixos x variáveis, quanto sobrou')}
         ${it('#/lancamentos', 'list', 'Lançamentos', 'Todas as compras e entradas, por dia ou por categoria')}
         ${it('#/cartoes', 'card', 'Cartões', 'Faturas, parcelas e teto do cartão')}
+        <button class="item" data-act="extrato"><div class="icirc sm">${icon('search')}</div><div class="grow"><div class="t">Conferir extrato</div><div class="s">PDF do banco x app: o que está faltando</div></div>${icon('right', 'chev')}</button>
         ${it('#/metas', 'heart', 'Metas', 'Viagem, reserva, apartamento...')}
         ${it('#/pendentes', 'inbox', 'Pendentes', pend ? `${pend} para classificar` : 'Nada pendente')}
         <button class="item" data-act="nota"><div class="icirc sm">${icon('cart')}</div><div class="grow"><div class="t">Nota do mercado</div><div class="s">QR code do cupom: itens separados por tipo</div></div>${icon('right', 'chev')}</button>

@@ -10,6 +10,7 @@ import * as Sync from './sync.js';
 import * as Lock from './lock.js';
 import * as B from './ui/bloqueio.js';
 import { importarSheet } from './ui/importar.js';
+import { conferirExtrato } from './ui/extrato.js';
 import { notaSheet } from './ui/nota.js';
 import { thisMonth, today, fmtDate, setDiaCiclo } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
@@ -19,7 +20,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.18.5';
+const VERSION = '0.19.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -246,6 +247,7 @@ const ACTIONS = {
     await D.save({ ...f, pagoNoCartao: !f.pagoNoCartao });
     toast(f.pagoNoCartao ? 'Volta a contar à parte' : 'Marcada: vem na fatura do cartão');
   },
+  extrato: () => conferirExtrato(ctx),
   trackdia: (d) => { state.trackDia = state.trackDia === d.d ? null : d.d; render(); },
   trackper: (d) => { state.trackPer = d.v; render(); },
   // essential (never cut) or choice (15% less): on the category itself
