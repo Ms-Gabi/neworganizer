@@ -913,7 +913,7 @@ function acompanharMes(ctx) {
           <div class="small ${passouEsc ? 'bad' : 'ink2'}">${passouEsc ? 'As escolhas já passaram: o que resta é dos essenciais.' : atual && a.restam ? `<b class="track-pordia">${money(a.porDiaPode)} por dia</b> nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}` : ''}</div>`}
       <div class="track-barra">
         <div class="row between small"><b>Escolhas</b><span class="num nowrap">${money(a.gastoEsc, { short: true })} <span class="muted">de ${money(Math.max(0, totEsc), { short: true })}</span></span></div>
-        ${barraTopo(a.gastoEsc, totEsc, a.gastoEsc > totEsc ? 'passou' : a.gastoEsc > totEsc * a.ritmo ? 'atencao' : '', atual ? a.ritmo : null)}
+        ${barraTopo(a.gastoEsc, totEsc, a.gastoEsc > totEsc ? 'passou' : atual && a.gastoEsc > totEsc * a.ritmo ? 'atencao' : '', null)}
       </div>
       ${totEss ? `<div class="track-barra">
         <div class="row between small"><b>Essenciais</b><span class="num nowrap">${money(a.gastoEss, { short: true })} <span class="muted">de ${money(totEss, { short: true })}</span></span></div>
@@ -926,7 +926,7 @@ function acompanharMes(ctx) {
       ${a.guardarPlano > a.guardado ? `<div class="small ink2" style="margin-top:4px">Os ${money(a.guardarPlano - a.guardado)} que você ainda vai guardar já estão fora daqui.</div>` : ''}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
       ${atual && a.pendentes ? `<button class="notice warn" data-act="go" data-to="#/pendentes" style="width:100%;text-align:left;margin-top:8px">${icon('inbox')} <span><b>${a.pendentes} ${a.pendentes === 1 ? 'compra' : 'compras'} em Pendentes</b> ainda não ${a.pendentes === 1 ? 'entra' : 'entram'} aqui. Toque para classificar.</span></button>` : ''}
-      ${atual ? '<div class="hint" style="margin-top:6px">Conta o que já saiu da conta (Pix, débito, dinheiro). O tracinho é onde as escolhas deveriam estar hoje.</div>' : ''}
+      ${atual ? '<div class="hint" style="margin-top:6px">Conta o que já saiu da conta (Pix, débito, dinheiro). Barra amarela: gastando mais rápido que o mês; vermelha: passou.</div>' : ''}
     </div>`;
 
   // 2. day by day: the last 7 days as a list, then the weeks of the month, against one reference per day
@@ -963,7 +963,7 @@ function acompanharMes(ctx) {
   // 3. categories: planned x spent, the ones that passed first, then the ones without a budget
   const maxSem = Math.max(1, ...a.cats.filter(c => c.limite == null).map(c => c.gasto));
   const seta = (c) => {
-    if (!c.antes && !c.gasto) return '';
+    if (!c.gasto) return '';
     if (!c.antes) return '<span class="muted">novo este mês</span>';
     const d = Math.round(((c.gasto - c.antes) / c.antes) * 100);
     if (!d) return '<span class="muted">igual ao mês passado</span>';
@@ -1093,7 +1093,7 @@ function acompanharAno(ctx) {
       <div class="card">
         <div class="card-title"><h3>Categorias</h3><button class="link" data-act="go" data-to="#/lancamentos">Ver compras</button></div>
         ${cats.length ? cats.map(linhaCat).join('') : '<div class="small muted">Nenhum gasto neste período.</div>'}
-        ${per === 'mes' && orc ? '<p class="hint" style="margin:6px 0 0">O tracinho em cada barra é onde ela deveria estar hoje.</p>' : ''}
+        ${per === 'mes' && orc ? '<p class="hint" style="margin:6px 0 0">Barra amarela: gastando mais rápido que o mês; vermelha: passou.</p>' : ''}
       </div>
       ${pont.length ? `<div class="card tight"><div class="row between"><b>Pontuais</b><span class="num">${money(pont.reduce((a, i) => a + i.valor, 0))}</span></div><div class="small ink2">Fora das contas acima: ${pont.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}.</div></div>` : ''}
       <p class="hint center">Aqui as compras contam pela data em que você comprou (no cartão também). O dinheiro do salário fica na Início.</p>
