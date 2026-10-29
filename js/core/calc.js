@@ -838,7 +838,9 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const ehEss = (catId) => !!catId && !ehExtra(cm, catId);
   const porDia = new Map();
   const porDiaEss = new Map();
+  // a refund is not a day with negative spending: it only lowers its category
   for (const i of itens) {
+    if (i.reembolso) continue;
     const m = ehEss(i.catId) ? porDiaEss : porDia;
     m.set(i.data, (m.get(i.data) || 0) + i.valor);
   }
