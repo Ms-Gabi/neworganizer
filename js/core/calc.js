@@ -673,6 +673,21 @@ export function sobraDoMes(ix, mes, hoje) {
   };
 }
 
+// The money for the day-to-day this month, fixed for the whole month: the
+// salary minus the card bills of the month (paid or due; last month's card
+// spending and the installments are in them) minus the fixed bills paid apart
+// and installments off the card. Pix and debit spending is what the budget
+// splits, so it never makes this go down.
+export function paraODiaADia(ix, mes, hoje) {
+  const s = sobraDoMes(ix, mes, hoje);
+  const ids = new Set(cartoes(ix).map(c => c.id));
+  const { de, ate } = periodoDoMes(mes);
+  const fixos = sum(fixosDoMes(ix, mes).itens.filter(i => !i.cartao && !i.noCartao && (!i.anual || i.venceEsteMes)), i => i.valor);
+  const parcelas = sum(gastosEntre(ix, de, ate).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto) && !i.daMeta));
+  const faturas = s.faturasPagas + s.faturasAPagar;
+  return { salario: s.salario, faturas, faturasPagas: s.faturasPagas, fixos, parcelas, livre: s.salario - faturas - fixos - parcelas };
+}
+
 // Everything still to pay this month, in one list: fixed bills (and diárias)
 // and card bills due this month (they count in the Total until paid).
 export function aPagarDoMes(ix, mes, hoje) {

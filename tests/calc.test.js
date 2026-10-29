@@ -461,6 +461,17 @@ test('money left this month goes down with every expense and counts bills still 
   assert.equal(s.sobra, 480000 - 215000 - 2190 - 50000);
 });
 
+test('the day-to-day money of the month is salary minus bills, and spending does not lower it', () => {
+  const { recs, cats, aluguel } = eu();
+  let d = C.paraODiaADia(C.index(recs), '2026-09', '2026-09-05');
+  assert.equal(d.livre, 500000 - 202190, 'rent and Spotify come off; yearly insurance is not due');
+  recs.push(rec('renda', { tipo: 'base', valor: 480000, data: '2026-09-05' }));
+  recs.push(lanc({ valor: 5000, data: '2026-09-06', catId: cats.delivery.id }));
+  recs.push(lanc({ tipo: 'fixa', valor: 210000, data: '2026-09-10', catId: cats.moradia.id, fixoId: aluguel.id }));
+  d = C.paraODiaADia(C.index(recs), '2026-09', '2026-09-12');
+  assert.equal(d.livre, 480000 - 210000 - 2190, 'the rent as paid; the delivery is what the budget splits');
+});
+
 test('reimbursements lower the cost of what they refer to and are never income', () => {
   const { recs, cats } = eu();
   const jantar = lanc({ valor: 20000, data: '2026-09-10', catId: cats.delivery.id, obs: 'Restaurante' });
