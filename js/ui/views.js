@@ -97,7 +97,7 @@ export function capaArte() {
 
 // Ring of the month's budget: essentials (sage) and choices (pink) spent,
 // against the whole budget. The small tick marks how far the month is.
-export function anelOrcamento(o, { tamanho = 150 } = {}) {
+export function anelOrcamento(o, { tamanho = 150, en = false } = {}) {
   const mini = tamanho < 130;
   const R = 15.915; // circumference 100
   const L = Math.max(1, o.limite);
@@ -109,7 +109,7 @@ export function anelOrcamento(o, { tamanho = 150 } = {}) {
   const passou = o.resta < 0;
   return `<div class="anel" style="width:${tamanho}px;height:${tamanho}px">
     <svg viewBox="0 0 42 42" aria-hidden="true"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--track)" stroke-width="5"/>${arco(ess, 0, 'var(--sage)')}${arco(esc2, ess, 'var(--primary)')}${tick}</svg>
-    <div class="c ${mini ? 'mini' : ''}"><span class="small ink2">${passou ? 'passou' : mini ? 'left' : 'ainda dá'}</span><b class="${passou ? 'bad' : ''}">${money(Math.abs(Math.round(o.resta / 100) * 100), { short: true })}</b>${mini ? '' : `<span class="small muted">de ${money(o.limite, { short: true })}</span>`}</div>
+    <div class="c ${mini ? 'mini' : ''}"><span class="small ink2">${passou ? 'passou' : mini ? (en ? 'left' : 'resta') : 'ainda dá'}</span><b class="${passou ? 'bad' : ''}">${money(Math.abs(Math.round(o.resta / 100) * 100), { short: true })}</b>${mini ? '' : `<span class="small muted">de ${money(o.limite, { short: true })}</span>`}</div>
   </div>`;
 }
 
