@@ -657,10 +657,15 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .track-dia b { font-size: 16px; }
 .dias-graf { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
 .dias-graf .dia { flex: 1; height: 100%; display: flex; align-items: flex-end; border: 0; background: none; padding: 0; min-width: 0; }
-.dias-graf .dia i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--sage); }
-.dias-graf .dia.acima i { background: var(--primary); }
+.dias-graf .dia .pilha { display: flex; flex-direction: column-reverse; justify-content: flex-start; width: 100%; height: 100%; }
+.dias-graf .dia i { display: block; width: 100%; flex: none; background: var(--accent-2); }
+.dias-graf .dia i.ess { background: var(--sage); opacity: .75; }
+.dias-graf .dia .pilha i:last-child { border-radius: 3px 3px 0 0; }
+.dias-graf .dia.acima i:not(.ess) { background: var(--primary); }
+.leg-ess, .leg-esc { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--sage); vertical-align: middle; }
+.leg-esc { background: var(--accent-2); margin-left: 6px; }
 .dias-graf .dia.fut { opacity: .35; }
-.dias-graf .dia.sel i { outline: 2px solid var(--ink); }
+.dias-graf .dia.sel .pilha { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 3px; }
 .dias-graf .dia.hoje { box-shadow: inset 0 -3px 0 var(--primary); }
 .dias-meta { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--ink-2); pointer-events: none; }
 .track-sel { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }

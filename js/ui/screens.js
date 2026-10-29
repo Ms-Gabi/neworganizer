@@ -901,7 +901,10 @@ function acompanharMes(ctx) {
   // 1. the top: what there is to spend, what went, what is left per day
   const destaque = atual
     ? (a.resta < 0 ? `<div class="track-dia bad">Passou <b>${money(-a.resta)}</b> do planejado para o mês.</div>`
-      : a.restam ? `<div class="track-dia">Dá para gastar <b>${money(a.porDiaPode)} por dia</b> nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}.</div>` : '')
+      : a.restam ? `<div class="track-dia">${a.livreEscolhas < 0 ? `As escolhas já passaram <b>${money(-a.livreEscolhas)}</b>. O que sobra fica para os essenciais.`
+        : `Dá para gastar <b>${money(a.porDiaPode)} por dia</b> em escolhas nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}.`}
+        ${a.reservaEss ? `<div class="small ink2" style="margin-top:6px">Já separado para os essenciais: <b>${money(a.reservaEss)}</b> (${a.essenciais.map(x => `${esc(x.cat?.nome || '')} ${esc(fmtMoney(x.falta, { short: true }))}`).join(' · ')}).</div>`
+          : temPlano && !a.limEss ? '<div class="small ink2" style="margin-top:6px">Coloque mercado, combustível e outros essenciais no orçamento para eles ficarem separados daqui.</div>' : ''}</div>` : '')
     : `<div class="track-dia ${a.resta < 0 ? 'bad' : ''}">${a.resta < 0 ? `Passou <b>${money(-a.resta)}</b>` : `Sobrou <b>${money(a.resta)}</b>`} do dia a dia.</div>`;
   const topo = `<div class="card">
       <div class="track-tres">
@@ -916,20 +919,20 @@ function acompanharMes(ctx) {
     </div>`;
 
   // 2. day by day, against the even pace
-  const maxV = Math.max(1, ...a.serie.map(x => x.valor), Math.round(a.metaDia * 1.6));
+  const maxV = Math.max(1, ...a.serie.map(x => x.valor + x.essencial), Math.round(a.metaDia * 1.6));
   const sel = ctx.state.trackDia && a.serie.some(x => x.dia === ctx.state.trackDia) ? ctx.state.trackDia : null;
   const doDia = sel ? C.gastosEntre(ix, sel, sel, { porCompra: true }).filter(i => i.grupo === 'variavel') : [];
   const meio = a.serie[Math.floor(a.serie.length / 2)];
   const porDiaCard = `<div class="card">
-      <div class="card-title"><h3>Gasto por dia</h3><span class="small ink2">ritmo ${money(a.metaDia, { short: true })}/dia</span></div>
+      <div class="card-title"><h3>Gasto por dia</h3><span class="small ink2">escolhas ${money(a.metaDia, { short: true })}/dia</span></div>
       <div class="dias-graf">
         ${a.metaDia > 0 ? `<i class="dias-meta" style="bottom:${pctDe(a.metaDia, maxV).toFixed(1)}%"></i>` : ''}
-        ${a.serie.map(x => `<button class="dia ${x.futuro ? 'fut' : ''} ${x.valor > a.metaDia && a.metaDia > 0 ? 'acima' : ''} ${x.dia === sel ? 'sel' : ''} ${x.dia === hoje ? 'hoje' : ''}" data-act="trackdia" data-d="${x.dia}" aria-label="${esc(fmtDateShort(x.dia))}: ${esc(fmtMoney(x.valor))}"><i style="height:${x.valor ? Math.max(3, pctDe(x.valor, maxV)).toFixed(1) : 0}%"></i></button>`).join('')}
+        ${a.serie.map(x => `<button class="dia ${x.futuro ? 'fut' : ''} ${x.valor > a.metaDia && a.metaDia > 0 ? 'acima' : ''} ${x.dia === sel ? 'sel' : ''} ${x.dia === hoje ? 'hoje' : ''}" data-act="trackdia" data-d="${x.dia}" aria-label="${esc(fmtDateShort(x.dia))}: ${esc(fmtMoney(x.valor + x.essencial))}"><span class="pilha"><i class="ess" style="height:${x.essencial ? Math.max(3, pctDe(x.essencial, maxV)).toFixed(1) : 0}%"></i><i style="height:${x.valor ? Math.max(3, pctDe(x.valor, maxV)).toFixed(1) : 0}%"></i></span></button>`).join('')}
       </div>
       <div class="row between small muted" style="margin-top:4px"><span>${esc(fmtDateShort(a.serie[0].dia))}</span><span>${esc(fmtDateShort(meio.dia))}</span><span>${esc(fmtDateShort(a.serie[a.serie.length - 1].dia))}</span></div>
       ${sel ? `<div class="track-sel"><div class="row between"><b>${esc(fmtDateShort(sel))}</b><span class="num">${money(doDia.reduce((t, i) => t + i.valor, 0))}</span></div>
         ${doDia.length ? doDia.map(i => `<button class="item" data-act="edit" data-id="${i.id}"><div class="icirc sm ${tone(i.catId)}">${catIcon(cm.get(i.catId))}</div><div class="grow"><div class="t">${esc(i.obs || cm.get(i.catId)?.nome || 'Gasto')}</div><div class="s">${esc(cm.get(i.catId)?.nome || '')}${i.pontual ? ' · pontual' : ''}</div></div><div class="amt">${money(i.valor)}</div></button>`).join('') : '<div class="small muted">Nada neste dia.</div>'}</div>`
-        : '<div class="hint" style="margin-top:6px">Barras acima da linha: dias em que passou do ritmo. Toque num dia para ver as compras.</div>'}
+        : '<div class="hint" style="margin-top:6px"><span class="leg-ess"></span> essenciais <span class="leg-esc"></span> escolhas. A linha é o ritmo das escolhas; dias em rosa forte passaram dele. Toque num dia para ver as compras.</div>'}
     </div>`;
 
   // 3. categories: planned x spent, the ones that passed first, then the ones without a budget
