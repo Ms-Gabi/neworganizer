@@ -472,6 +472,16 @@ test('the day-to-day money of the month is salary minus bills, and spending does
   assert.equal(d.livre, 480000 - 210000 - 2190, 'the rent as paid; the delivery is what the budget splits');
 });
 
+test('installments off the card still to come show in the to-pay list and in what is still to pay', () => {
+  const { recs } = eu();
+  recs.push({ id: 'pz', kind: 'parc', valorTotal: 100000, n: 10, data: '2026-08-20', obs: 'Conserto do carro' });
+  const ix = C.index(recs);
+  const ap = C.aPagarDoMes(ix, '2026-09', '2026-09-05').filter(x => x.tipo === 'parcela');
+  assert.equal(ap.length, 1);
+  assert.deepEqual([ap[0].nome, ap[0].valor, ap[0].i, ap[0].n], ['Conserto do carro', 10000, 2, 10]);
+  assert.equal(C.aPagarDoMes(ix, '2026-09', '2026-09-25').filter(x => x.tipo === 'parcela').length, 0, 'gone once its date passed');
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });

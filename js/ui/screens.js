@@ -158,9 +158,11 @@ export function inicio(ctx) {
       <div class="list">${ap.map(x => {
         const sub = x.tipo === 'fatura'
           ? `card bill · ${x.status === 'atrasada' ? '<span class="bad">overdue</span>' : `due ${esc(fmtDateShort(x.vence))}`}${x.status === 'aberta' ? ' · still open' : ''}`
+          : x.tipo === 'parcela' ? `installment ${x.i} of ${x.n} · ${esc(fmtDateShort(x.vence))}${x.daMeta ? ' · from savings' : ''}`
           : x.porVez ? `diária ${x.pagas + 1} of ${x.vezes}${x.vence ? ` · ${esc(fmtDateShort(x.vence))}` : ''}`
           : x.ref ? `diárias of ${esc(fmtMonthShort(x.ref))} · due ${esc(fmtDateShort(x.vence))}`
           : `due ${esc(fmtDateShort(x.vence))}`;
+        if (x.tipo === 'parcela') return `<div class="item"><button class="grow" data-act="edit" data-id="${x.id}" style="border:0;background:none;text-align:left;padding:0"><div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button><div class="amt">${money(x.valor)}</div><span class="tag">auto</span></div>`;
         return `<div class="item">
           <button class="grow" data-act="${x.tipo === 'fatura' ? 'pagarfatura' : 'pagar'}" data-id="${x.id}" ${x.tipo === 'fatura' ? `data-vence="${x.vence}"` : ''} style="border:0;background:none;text-align:left;padding:0">
             <div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button>
@@ -169,6 +171,7 @@ export function inicio(ctx) {
         </div>`;
       }).join('')}</div>
       ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills due this month are already in the Total. Paying one moves it from still to pay to spent.</div>' : ''}
+      ${ap.some(x => x.tipo === 'parcela') ? '<div class="hint" style="margin-top:8px">Installments off the card leave on their own date (auto), no need to tap Paid.</div>' : ''}
     </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
