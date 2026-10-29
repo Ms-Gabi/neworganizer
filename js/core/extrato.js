@@ -93,6 +93,6 @@ export function movimentosDoApp(ix, C) {
     for (const x of C.parcelasAtivas(p)) out.push({ id: `${p.id}:${x.i}`, data: x.dia, valor: x.valor, saida: true, desc: `${p.obs || 'Parcela'} ${x.i}/${x.n}` });
   }
   for (const f of ix.pagfat || []) out.push({ id: f.id, data: f.data, valor: f.valor, saida: true, desc: 'Pagamento da fatura' });
-  for (const r of ix.renda || []) if (r.valor > 0) out.push({ id: r.id, data: r.data, valor: r.valor, saida: false, desc: r.obs || (r.tipo === 'base' ? 'Salário' : r.tipo) });
+  for (const r of ix.renda || []) if (r.valor > 0 && r.tipo !== 'saldo') out.push({ id: r.id, data: r.data, valor: r.valor, saida: false, desc: r.obs || (r.tipo === 'base' ? 'Salário' : r.tipo) });
   return out;
 }

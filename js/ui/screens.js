@@ -137,10 +137,10 @@ export function inicio(ctx) {
     : `<div class="card summary sobra">
         <div class="head"><span>This month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
         <div class="duo">
-          <div><div class="lbl">You have</div><div class="mid ${sm.tenho < 0 ? 'bad' : ''}">${money(sm.tenho)}</div><div class="hint">${money(sm.salario)} in − ${money(sm.gastos + sm.guardado)} out</div></div>
+          <div><div class="lbl">You have</div><div class="mid ${sm.tenho < 0 ? 'bad' : ''}">${money(sm.tenho)}</div><div class="hint">${money(sm.salario + sm.saldoAntes)} in − ${money(sm.gastos + sm.guardado)} out</div></div>
           <div><div class="lbl">Left to spend</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">after ${money(sm.aVir)} still to pay</div></div>
         </div>
-        <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const w = Math.max(0, Math.min(100 - (antes / sm.salario) * 100, (Math.max(0, v) / sm.salario) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
+        <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const tot = sm.salario + sm.saldoAntes; const w = Math.max(0, Math.min(100 - (antes / tot) * 100, (Math.max(0, v) / tot) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
         <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
         ${sm.faturasPagas || sm.faturasAPagar ? `<div class="small ink2" style="margin-top:4px">Card bills this month: ${money(sm.faturasPagas + sm.faturasAPagar)}${sm.faturasAPagar ? ` (${money(sm.faturasAPagar)} still to pay)` : ' (paid)'}</div>` : ''}
         ${sm.daReserva ? `<div class="small ink2" style="margin-top:4px">${money(sm.daReserva)} paid with saved money this month: it came out of your goals, not the salary.</div>` : ''}
@@ -148,6 +148,7 @@ export function inicio(ctx) {
         ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
         ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
         ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
+        <button class="link" data-act="saldoantes" style="margin-top:6px">${sm.saldoAntes ? `Includes ${money(sm.saldoAntes)} you had before the salary · edit` : 'Had money in the account before the salary? Add it'}</button>
         ${sm.recebido ? '' : '<button class="link" data-act="recebi">Salary arrived? Tap to record it</button>'}
       </div>`;
   // every bill still to pay this month, one tap each
@@ -814,6 +815,7 @@ export function orcamentoScreen(ctx) {
       <div class="card">
         <div class="card-title"><h3>De onde vem</h3></div>
         <div class="kv"><span>Salário</span><span class="num">${money(dd.salario)}</span></div>
+        ${dd.saldoAntes ? `<div class="kv"><span>Saldo antes do salário <button class="link" data-act="saldoantes">editar</button></span><span class="num nowrap">+&nbsp;${money(dd.saldoAntes)}</span></div>` : ''}
         <div class="kv"><span>Fatura do cartão ${dd.faturas > dd.faturasPagas ? '(a pagar)' : dd.faturas ? '(paga)' : ''} <button class="link" data-act="go" data-to="#/cartoes">ver</button></span><span class="num nowrap">−&nbsp;${money(dd.faturas)}</span></div>
         <div class="kv"><span>Contas fixas fora do cartão</span><span class="num nowrap">−&nbsp;${money(dd.fixos)}</span></div>
         ${dd.fixosItens.length ? `<div class="orc-fixos">${dd.fixosItens.slice().sort((a, b) => a.noCartao - b.noCartao || b.valor - a.valor).map(i => `<div class="orc-fx ${i.noCartao ? 'fora' : ''}"><span class="ellipsis">${esc(i.fixo.nome)}</span><span class="num">${money(i.valor, { short: true })}</span>${i.noCartao && !i.marcado ? '<span class="tag">no cartão</span>' : `<button class="tag ${i.noCartao ? '' : 'warn'}" data-act="fixocartao" data-id="${i.fixo.id}">${i.noCartao ? 'no cartão ✓' : 'vem no cartão?'}</button>`}</div>`).join('')}
