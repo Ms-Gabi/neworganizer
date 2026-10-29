@@ -3,7 +3,7 @@
 // Apps on one github.io address share one origin (and one CacheStorage),
 // so this worker only ever touches caches whose name starts with PREFIX.
 const PREFIX = 'gf-organizer-';
-const VERSION = `${PREFIX}0.14.1`;
+const VERSION = `${PREFIX}0.15.0`;
 const FILES = [
   './',
   'index.html',
@@ -17,6 +17,7 @@ const FILES = [
   'assets/fonts/caveat-latin-wght-normal.woff2',
   'assets/art/sketch/casa.png', 'assets/art/sketch/aviao.png', 'assets/art/sketch/mapa.png', 'assets/art/sketch/cartao.png',
   'assets/art/sketch/lampada.png', 'assets/art/sketch/hamburguer.png', 'assets/art/sketch/grafico.png',
+  'assets/art/cat/alert.png', 'assets/art/cat/bag.png', 'assets/art/cat/bolt.png', 'assets/art/cat/book.png', 'assets/art/cat/bus.png', 'assets/art/cat/cap.png', 'assets/art/cat/car.png', 'assets/art/cat/card.png', 'assets/art/cat/cart.png', 'assets/art/cat/coffee.png', 'assets/art/cat/dots.png', 'assets/art/cat/dumbbell.png', 'assets/art/cat/eye.png', 'assets/art/cat/fork.png', 'assets/art/cat/fuel.png', 'assets/art/cat/gift.png', 'assets/art/cat/heart.png', 'assets/art/cat/home.png', 'assets/art/cat/lock.png', 'assets/art/cat/parking.png', 'assets/art/cat/paw.png', 'assets/art/cat/phone.png', 'assets/art/cat/pill.png', 'assets/art/cat/plane.png', 'assets/art/cat/play.png', 'assets/art/cat/pulse.png', 'assets/art/cat/receipt.png', 'assets/art/cat/shirt.png', 'assets/art/cat/sofa.png', 'assets/art/cat/sparkle.png', 'assets/art/cat/star.png', 'assets/art/cat/ticket.png', 'assets/art/cat/wifi.png', 'assets/art/cat/wrench.png',
   'assets/icons/apple-touch-icon.png', 'assets/icons/favicon.png',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/icon-maskable-512.png',
   'apps-script/Codigo.gs',
