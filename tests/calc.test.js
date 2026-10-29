@@ -519,6 +519,16 @@ test('a refund lowers only its own category in the tracker, never the whole spen
   assert.equal(b.serie.find(x => x.dia === '2026-09-04').valor, 2250, 'the coffee shows on its day even with a refund that day');
 });
 
+test('a one-off stays out of the categories but counts in what was spent and what is left', () => {
+  const { recs, cats } = eu();
+  recs.push(lanc({ valor: 3800, data: '2026-09-04', catId: cats.apps.id, pontual: true, obs: 'Presente' }));
+  const a = C.acompanhamentoDoMes(C.index(recs), '2026-09', '2026-09-10');
+  assert.equal(a.gasto, 3800);
+  assert.equal(a.resta, a.pote - 3800);
+  assert.equal(a.cats.length, 0, 'not judged against a category');
+  assert.equal(a.serie.find(x => x.dia === '2026-09-04').valor, 3800);
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });
