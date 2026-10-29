@@ -896,36 +896,37 @@ function acompanharMes(ctx) {
   const a = C.acompanhamentoDoMes(ix, mes, atual ? hoje : null);
   const temPlano = C.temOrcamento(a.plano);
   const pctDe = (v, t) => (t > 0 ? Math.min(100, (v / t) * 100) : 0);
-  const estadoPote = a.resta < 0 ? 'passou' : a.gasto > a.pote * a.ritmo ? 'atencao' : 'ok';
 
   // 1. the top: what there is to spend, what went, what is left per day
-  // the essentials come off visibly: what is left minus what they still need = free for choices
-  const contaEss = a.reservaEss ? `<div class="track-conta">
-        <div class="kv"><span>Resta no mês <span class="muted">(igual à Início)</span></span><span class="num">${money(a.resta)}</span></div>
-        <div class="kv"><span>Separado para essenciais</span><span class="num nowrap">−&nbsp;${money(a.reservaEss)}</span></div>
-        <div class="small muted" style="margin:-2px 0 4px">${a.essenciais.map(x => `${esc(x.cat?.nome || '')} ${esc(fmtMoney(x.falta, { short: true }))}`).join(' · ')}</div>
-        <div class="kv total"><span>Livre para escolhas</span><span class="num ${a.livreEscolhas < 0 ? 'bad' : 'good'}">${money(a.livreEscolhas)}</span></div>
-      </div>` : '';
-  const destaque = atual
-    ? (a.resta < 0 ? `<div class="track-dia bad">Passou <b>${money(-a.resta)}</b> do planejado para o mês.</div>`
-      : a.restam ? `<div class="track-dia">${contaEss}${a.livreEscolhas < 0 ? `As escolhas já passaram <b>${money(-a.livreEscolhas)}</b>: o que resta é dos essenciais.`
-        : `<div class="track-pordia">= <b>${money(a.porDiaPode)} por dia</b> em escolhas nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}</div>`}
-        ${!a.reservaEss && temPlano && !a.limEss ? '<div class="small ink2" style="margin-top:6px">Coloque mercado, combustível e outros essenciais no orçamento para eles ficarem separados daqui.</div>' : ''}</div>` : '')
-    : `<div class="track-dia ${a.resta < 0 ? 'bad' : ''}">${a.resta < 0 ? `Passou <b>${money(-a.resta)}</b>` : `Sobrou <b>${money(a.resta)}</b>`} do dia a dia.</div>`;
+  // the top: free for choices in big, then two bars (choices and essentials), the sum in one small line
+  const totEsc = a.livreEscolhas + a.gastoEsc;
+  const totEss = a.reservaEss + a.gastoEss;
+  const barraTopo = (gasto, total, cls, tick) => {
+    const w = total > 0 ? Math.min(100, (gasto / total) * 100) : 0;
+    return `<div class="pbar lg ${cls}"><i style="width:${(gasto > 0 ? Math.max(3, w) : 0).toFixed(1)}%"></i>${tick != null ? `<b style="left:${(tick * 100).toFixed(1)}%"></b>` : ''}</div>`;
+  };
+  const passouEsc = a.livreEscolhas < 0;
   const topo = `<div class="card">
-      <div class="track-tres">
-        <div><span>Para gastar</span><b>${money(a.pote, { short: true })}</b></div>
-        <div><span>Já gastei</span><b>${money(a.gasto, { short: true })}</b></div>
-        <div><span>Resta</span><b class="${a.resta < 0 ? 'bad' : 'good'}">${money(a.resta, { short: true })}</b></div>
+      ${a.resta < 0 ? `<div class="small ink2">Este mês</div><div class="big bad" style="margin:2px 0">Passou ${money(-a.resta)}</div><div class="small ink2">${atual ? 'do dinheiro do mês. Por enquanto, só o essencial.' : 'do dinheiro do mês.'}</div>`
+        : `<div class="small ink2">${atual ? 'Livre para escolhas' : 'Sobrou para escolhas'}</div>
+          <div class="big ${passouEsc ? 'bad' : ''}" style="margin:2px 0">${passouEsc ? `− ${money(-a.livreEscolhas)}` : money(a.livreEscolhas)}</div>
+          <div class="small ${passouEsc ? 'bad' : 'ink2'}">${passouEsc ? 'As escolhas já passaram: o que resta é dos essenciais.' : atual && a.restam ? `<b class="track-pordia">${money(a.porDiaPode)} por dia</b> nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}` : ''}</div>`}
+      <div class="track-barra">
+        <div class="row between small"><b>Escolhas</b><span class="num nowrap">${money(a.gastoEsc, { short: true })} <span class="muted">de ${money(Math.max(0, totEsc), { short: true })}</span></span></div>
+        ${barraTopo(a.gastoEsc, totEsc, a.gastoEsc > totEsc ? 'passou' : a.gastoEsc > totEsc * a.ritmo ? 'atencao' : '', atual ? a.ritmo : null)}
       </div>
-      ${a.pontuais ? `<div class="small ink2" style="margin-top:4px">Inclui ${money(a.pontuais)} de gastos pontuais (${a.pontuaisItens.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}).</div>` : ''}
-      <div style="margin:10px 0 8px">${V.barraRitmo({ limite: a.pote, gasto: a.gasto, estado: estadoPote }, a.ritmo)}</div>
-      ${destaque}
+      ${totEss ? `<div class="track-barra">
+        <div class="row between small"><b>Essenciais</b><span class="num nowrap">${money(a.gastoEss, { short: true })} <span class="muted">de ${money(totEss, { short: true })}</span></span></div>
+        ${barraTopo(a.gastoEss, totEss, 'ess', null)}
+        <div class="small muted" style="margin-top:4px">${a.essenciais.length ? `Ainda separado: ${a.essenciais.map(x => `${esc(x.cat?.nome || '')} ${esc(fmtMoney(x.falta, { short: true }))}`).join(' · ')}` : 'Tudo pago.'}</div>
+      </div>` : temPlano && !a.limEss ? '<div class="small ink2" style="margin-top:10px">Coloque mercado, combustível e outros essenciais no orçamento para eles ficarem separados das escolhas.</div>' : ''}
+      ${a.resta >= 0 ? `<div class="track-soma">Resta no mês <b>${money(a.resta)}</b> (igual à Início) = essenciais ${money(a.reservaEss, { short: true })} + escolhas ${money(Math.max(0, a.livreEscolhas), { short: true })}</div>` : ''}
+      ${a.pontuais ? `<div class="small ink2" style="margin-top:6px">Inclui ${money(a.pontuais)} de gastos pontuais (${a.pontuaisItens.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}).</div>` : ''}
+      ${a.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(a.noCartao)} no cartão este mês: saem na próxima fatura, não daqui.</div>` : ''}
+      ${a.guardarPlano > a.guardado ? `<div class="small ink2" style="margin-top:4px">Os ${money(a.guardarPlano - a.guardado)} que você ainda vai guardar já estão fora daqui.</div>` : ''}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
       ${atual && a.pendentes ? `<button class="notice warn" data-act="go" data-to="#/pendentes" style="width:100%;text-align:left;margin-top:8px">${icon('inbox')} <span><b>${a.pendentes} ${a.pendentes === 1 ? 'compra' : 'compras'} em Pendentes</b> ainda não ${a.pendentes === 1 ? 'entra' : 'entram'} aqui. Toque para classificar.</span></button>` : ''}
-      ${a.noCartao ? `<div class="small ink2" style="margin-top:6px">${icon('card')} ${money(a.noCartao)} comprados no cartão este mês: saem na próxima fatura, não daqui.</div>` : ''}
-      ${a.guardarPlano > a.guardado ? `<div class="small ink2" style="margin-top:4px">"Resta" já tira os ${money(a.guardarPlano - a.guardado)} que você ainda vai guardar.</div>` : ''}
-      <div class="hint" style="margin-top:6px">Igual à Início: "Já gastei" é o dia a dia que já saiu da conta (Pix, débito, dinheiro). Contas fixas e fatura ficam em Contas do mês.${atual ? ' O tracinho na barra é onde você deveria estar hoje.' : ''}</div>
+      ${atual ? '<div class="hint" style="margin-top:6px">Conta o que já saiu da conta (Pix, débito, dinheiro). O tracinho é onde as escolhas deveriam estar hoje.</div>' : ''}
     </div>`;
 
   // 2. day by day: the last 7 days as a list, then the weeks of the month, against one reference per day

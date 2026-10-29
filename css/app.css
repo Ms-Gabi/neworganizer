@@ -649,16 +649,11 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .orc-fixo-in div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .orc-fixo-in span { font-size: 11.5px; color: var(--ink-2); }
 .orc-fixo-in b { font-size: 16px; white-space: nowrap; }
-.track-tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.track-tres div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.track-tres span { font-size: 12px; color: var(--ink-2); }
-.track-tres b { font-size: 18px; white-space: nowrap; }
-.track-dia { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
-.track-dia b { font-size: 16px; }
-.track-conta { margin-bottom: 8px; }
-.track-conta .kv { font-size: 14px; }
-.track-conta .kv.total { font-size: 15px; }
-.track-pordia { font-size: 15px; }
+.track-pordia { font-size: 15px; color: var(--ink); }
+.track-barra { margin-top: 14px; }
+.track-barra .pbar { margin: 6px 0 0; }
+.pbar.lg { height: 12px; }
+.track-soma { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--ink-2); }
 .dias-lista { display: flex; flex-direction: column; }
 .dia-row { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 4px 10px; width: 100%; border: 0; background: none; color: inherit; text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); font: inherit; }
 .dia-row:last-child { border-bottom: 0; }
