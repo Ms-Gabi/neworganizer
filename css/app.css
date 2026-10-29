@@ -656,11 +656,11 @@ svg.linha { width: 100%; height: auto; display: block; margin-top: 6px; }
 .track-dia { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .track-dia b { font-size: 16px; }
 .dias-lista { display: flex; flex-direction: column; }
-.dia-row { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 4px 10px; width: 100%; border: 0; background: none; color: inherit; text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); font: inherit; }
+.dia-row { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 4px 10px; width: 100%; border: 0; background: none; color: inherit; text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); font: inherit; }
 .dia-row:last-child { border-bottom: 0; }
-.dia-row.sel { background: var(--surface-2); border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+.dia-row.sel { background: var(--surface-2); box-shadow: 0 0 0 6px var(--surface-2); border-radius: 4px; }
 .dr-dia { font-size: 13.5px; white-space: nowrap; }
-.dr-v { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.dr-v { font-size: 14px; font-weight: 600; white-space: nowrap; text-align: right; }
 .dr-ess { grid-column: 2 / 4; font-size: 11.5px; color: var(--muted); margin-top: -2px; }
 .dr-barra { position: relative; height: 10px; border-radius: 99px; background: var(--track); }
 .dr-barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--sage); }
