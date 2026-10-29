@@ -585,7 +585,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
   const renderCats = () => {
     const cats = C.catsOf(D.ix(), 'fixo').filter(c => !c.arquivada);
     if (!st.catId || !cats.some(c => c.id === st.catId)) {
-      st.catId = (st.assinatura && cats.find(c => /assinatura/i.test(c.nome))?.id) || cats[0]?.id || null;
+      st.catId = (st.assinatura && cats.find(c => /assinatura/i.test(c.nome))?.id) || cats.find(c => /^outros/i.test(c.nome))?.id || cats[0]?.id || null;
     }
     $('#ff-cats', sheet).innerHTML = chips(cats.map(c => ({ id: c.id, nome: c.nome, ic: c.icone })), st.catId, 'cat');
   };
