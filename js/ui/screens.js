@@ -1,6 +1,6 @@
 // Every screen: a function (ctx, params) -> { html, mount?(root), nav? }.
-// Welcome and Home are in English (the "girls' math" joke only works there);
-// everything else is in Brazilian Portuguese.
+// Everything is in Brazilian Portuguese, except the slogan ("keeping up with
+// my girls' math"): the joke only works in English.
 
 import * as D from '../data.js';
 import * as C from '../core/calc.js';
@@ -219,7 +219,7 @@ export function inicio(ctx) {
 
   const html = `
     <div class="hello-row">
-      <div><h1 class="h1">Oi, ${esc(D.nome())} ${icon('sun')}</h1><div class="sub">Seu resumo financeiro</div></div>
+      <div><h1 class="h1">Oi, ${esc(D.nome())} ${icon('sun')}</h1><div class="sub">keeping up with my girls' math ${icon('heart')}</div></div>
       <div class="row" style="gap:0">
         <button class="icon-btn" data-act="ocultar" aria-label="${ocultar ? 'Show values' : 'Hide values'}">${icon(ocultar ? 'eyeoff' : 'eye')}</button>
         <button class="icon-btn" data-act="go" data-to="#/ajustes" aria-label="Ajustes">${icon('gear')}</button>
