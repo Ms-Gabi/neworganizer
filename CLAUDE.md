@@ -1,7 +1,8 @@
 # Notes for Claude
 
 - Personal finance PWA, vanilla ES modules, IndexedDB, money in centavos. Tests: `npm test`.
-- Home screen in English; everything else in pt-BR (R$, dd/mm). No em dashes in UI text.
+- The whole app is in pt-BR (R$, dd/mm). No em dashes in UI text.
+- Later (asked by the user): a language setting in Ajustes (Português / English), with all UI text moved to a dictionary.
 - Never connect a bank, never store card or account numbers.
 - Show a short plan and ask before big changes.
 - Bump `VERSION` in `sw.js` and `js/app.js` on every release.
