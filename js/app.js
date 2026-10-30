@@ -20,7 +20,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.20.0';
+const VERSION = '0.20.1';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -170,7 +170,7 @@ const ACTIONS = {
       if (!f) return;
       r = await D.save({ kind: 'lanc', tipo: 'fixa', fixoId: f.id, catId: f.catId || null, valor, data: today(), obs: f.nome, pendente: false });
     }
-    toast('Marked as paid', { action: 'Undo', onAction: () => D.remove(r.id) });
+    toast('Marcado como pago', { action: 'Desfazer', onAction: () => D.remove(r.id) });
   },
   editfixo: (d) => F.fixoForm(ctx, D.get(d.id)),
   novofixo: () => F.fixoForm(ctx),

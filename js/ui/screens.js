@@ -18,9 +18,6 @@ import { sugerirCategoria, chaveDe } from '../core/fatura.js';
 import { porTipo } from '../core/nfce.js';
 import { bloqueioCard } from './bloqueio.js';
 
-const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const monthEn = (mes) => MESES_EN[Number(mes.slice(5, 7)) - 1];
-
 // The diagnosis period: from its first day until today (or its last day).
 function diagPeriodo(hoje = today()) {
   const d = C.diagnostico(D.settings().diagnosticoInicio, hoje);
@@ -84,24 +81,24 @@ export async function restoreFromFile(e, ctx, first = false) {
   e.target.value = '';
 }
 
-// ================================================================ Home (English)
+// ================================================================ Início
 
 function periodoHome(p, hoje) {
   const mes = mesDe(hoje);
   if (p === 'ant') {
     const m = addMonths(mes, -1);
     const r = C.periodoDoMes(m, hoje);
-    return { ...r, mes: m, label: monthEn(m), cmp: C.comparar(D.ix(), m, hoje), sub: 'last month' };
+    return { ...r, mes: m, label: fmtMonth(m), cmp: C.comparar(D.ix(), m, hoje), sub: 'o mês passado' };
   }
   if (p === 'ano') {
     const de = `${hoje.slice(0, 4)}-01-01`;
     const ly = String(Number(hoje.slice(0, 4)) - 1);
     const antes = C.resumoEntre(D.ix(), `${ly}-01-01`, `${ly}${hoje.slice(4)}`).total;
     const agora = C.resumoEntre(D.ix(), de, hoje).total;
-    return { de, ate: hoje, mes, label: hoje.slice(0, 4), cmp: { agora, antes, diff: agora - antes, pct: antes > 0 ? Math.round(((agora - antes) * TOTAL_BPS) / antes) : null }, sub: 'last year' };
+    return { de, ate: hoje, mes, label: hoje.slice(0, 4), cmp: { agora, antes, diff: agora - antes, pct: antes > 0 ? Math.round(((agora - antes) * TOTAL_BPS) / antes) : null }, sub: 'o ano passado' };
   }
   const r = C.periodoDoMes(mes, hoje);
-  return { ...r, mes, label: monthEn(mes), cmp: C.comparar(D.ix(), mes, hoje), sub: 'last month' };
+  return { ...r, mes, label: fmtMonth(mes), cmp: C.comparar(D.ix(), mes, hoje), sub: 'o mês passado' };
 }
 
 export function inicio(ctx) {
@@ -123,56 +120,56 @@ export function inicio(ctx) {
   const c = per.cmp;
   const chg = c.antes > 0 && c.pct != null
     ? `<div class="chg ${c.diff > 0 ? 'up' : 'down'}">${icon(c.diff > 0 ? 'up' : 'down')}<span>${esc(fmtPct(Math.abs(c.pct)))}</span></div>
-       <div class="small ink2" style="margin-top:4px">${money(Math.abs(c.diff))} ${c.diff > 0 ? 'more' : 'less'} than ${esc(per.sub)}</div>`
-    : `<div class="small ink2">${r.dias} ${r.dias === 1 ? 'day' : 'days'} · ${money(r.porDia)} a day</div>`;
+       <div class="small ink2" style="margin-top:4px">${money(Math.abs(c.diff))} ${c.diff > 0 ? 'a mais' : 'a menos'} que ${esc(per.sub)}</div>`
+    : `<div class="small ink2">${r.dias} ${r.dias === 1 ? 'dia' : 'dias'} · ${money(r.porDia)} por dia</div>`;
 
-  const sl = slices(C.porGrupo(r.porCat, cm), cm, { outros: 'Other' });
+  const sl = slices(C.porGrupo(r.porCat, cm), cm, { outros: 'Outros' });
   const metas = (ix.meta || []).filter(m => !m.arquivada);
   const top = metas.map(m => ({ m, p: C.metaProgresso(ix, m, mes) })).sort((a, b) => b.p.pct - a.p.pct).slice(0, 2);
   const cob = C.coberturaBase(ix, mes, hoje);
   const sm = C.sobraDoMes(ix, mes, hoje);
   // the salary going down with every expense (this month only)
   const sobraCard = p !== 'mes' ? '' : sm.salario <= 0
-    ? notice('Add your <b>salary</b> to see the money left this month going down with each expense.', { ic: 'coins', act: 'base' })
+    ? notice('Coloque seu <b>salário</b> para ver o dinheiro do mês diminuindo a cada gasto.', { ic: 'coins', act: 'base' })
     : `<div class="card summary sobra">
-        <div class="head"><span>This month</span>${sm.recebido ? '' : '<span class="tag">expected salary</span>'}</div>
+        <div class="head"><span>Este mês</span>${sm.recebido ? '' : '<span class="tag">salário previsto</span>'}</div>
         <div class="duo">
-          <div><div class="lbl">You have</div><div class="mid ${sm.tenho < 0 ? 'bad' : ''}">${money(sm.tenho)}</div><div class="hint">${money(sm.salario + sm.saldoAntes)} in − ${money(sm.gastos + sm.guardado)} out</div></div>
-          <div><div class="lbl">Left to spend</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">after ${money(sm.aVir)} still to pay</div></div>
+          <div><div class="lbl">Você tem</div><div class="mid ${sm.tenho < 0 ? 'bad' : ''}">${money(sm.tenho)}</div><div class="hint">${money(sm.salario + sm.saldoAntes)} entrou − ${money(sm.gastos + sm.guardado)} saiu</div></div>
+          <div><div class="lbl">Livre para gastar</div><div class="mid ${sm.sobra < 0 ? 'bad' : 'good'}">${money(sm.sobra)}</div><div class="hint">depois de ${money(sm.aVir)} a pagar</div></div>
         </div>
         <div class="stackbar" aria-hidden="true">${[[sm.gastos, 'c-var'], [sm.aVir, 'c-fixo'], [sm.guardado, 'c-good']].map(([v, c], i, arr) => { const antes = arr.slice(0, i).reduce((a, [x]) => a + Math.max(0, x), 0); const tot = sm.salario + sm.saldoAntes; const w = Math.max(0, Math.min(100 - (antes / tot) * 100, (Math.max(0, v) / tot) * 100)); return `<i class="${c}" style="width:${w.toFixed(1)}%"></i>`; }).join('')}</div>
-        <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} spent${sm.aVir ? ` · ${money(sm.aVir)} still to pay` : ''}${sm.guardado ? ` · ${money(sm.guardado)} saved` : ''}</div>
-        ${sm.faturasPagas || sm.faturasAPagar ? `<div class="small ink2" style="margin-top:4px">Card bills this month: ${money(sm.faturasPagas + sm.faturasAPagar)}${sm.faturasAPagar ? ` (${money(sm.faturasAPagar)} still to pay)` : ' (paid)'}</div>` : ''}
-        ${sm.daReserva ? `<div class="small ink2" style="margin-top:4px">${money(sm.daReserva)} paid with saved money this month: it came out of your goals, not the salary.</div>` : ''}
-        ${sm.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(sm.noCartao)} bought on the card this month: it comes out when that bill is paid.</div>` : ''}
-        ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} over the salary this month.</div>` : ''}
-        ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} freela, apart: that one is for saving.</div>` : ''}
-        ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} paid back to you this month (already taken off those purchases).</div>` : ''}
-        <button class="link" data-act="saldoantes" style="margin-top:6px">${sm.saldoAntes ? `Includes ${money(sm.saldoAntes)} you had before the salary · edit` : 'Had money in the account before the salary? Add it'}</button>
-        ${sm.recebido ? '' : '<button class="link" data-act="recebi">Salary arrived? Tap to record it</button>'}
+        <div class="small ink2" style="margin-top:8px">${money(sm.gastos)} gastos${sm.aVir ? ` · ${money(sm.aVir)} a pagar` : ''}${sm.guardado ? ` · ${money(sm.guardado)} guardados` : ''}</div>
+        ${sm.faturasPagas || sm.faturasAPagar ? `<div class="small ink2" style="margin-top:4px">Faturas do mês: ${money(sm.faturasPagas + sm.faturasAPagar)}${sm.faturasAPagar ? ` (${money(sm.faturasAPagar)} a pagar)` : ' (pagas)'}</div>` : ''}
+        ${sm.daReserva ? `<div class="small ink2" style="margin-top:4px">${money(sm.daReserva)} pagos com dinheiro guardado este mês: saiu das metas, não do salário.</div>` : ''}
+        ${sm.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(sm.noCartao)} comprados no cartão este mês: saem quando a fatura for paga.</div>` : ''}
+        ${sm.sobra < 0 ? `<div class="small bad" style="margin-top:6px">${money(-sm.sobra)} acima do salário este mês.</div>` : ''}
+        ${sm.freela ? `<div class="small good" style="margin-top:6px">+ ${money(sm.freela)} de freela, à parte: esse é para guardar.</div>` : ''}
+        ${sm.reembolso ? `<div class="small ink2" style="margin-top:6px">${money(sm.reembolso)} de reembolso este mês (já descontado dessas compras).</div>` : ''}
+        <button class="link" data-act="saldoantes" style="margin-top:6px">${sm.saldoAntes ? `Inclui ${money(sm.saldoAntes)} que já estavam na conta antes do salário · editar` : 'Já tinha dinheiro na conta antes do salário? Coloque aqui'}</button>
+        ${sm.recebido ? '' : '<button class="link" data-act="recebi">O salário caiu? Toque para registrar</button>'}
       </div>`;
   // every bill still to pay this month, one tap each
   const ap = p === 'mes' ? C.aPagarDoMes(ix, mes, hoje) : [];
   const temFatura = ap.some(x => x.tipo === 'fatura');
   const aPagarCard = !ap.length ? '' : `<div class="card">
-      <div class="card-title"><h3>To pay</h3><span class="small ink2">${ap.length} ${ap.length === 1 ? 'bill' : 'bills'}</span></div>
+      <div class="card-title"><h3>A pagar</h3><span class="small ink2">${ap.length} ${ap.length === 1 ? 'conta' : 'contas'}</span></div>
       <div class="list">${ap.map(x => {
         const sub = x.tipo === 'fatura'
-          ? `card bill · ${x.status === 'atrasada' ? '<span class="bad">overdue</span>' : `due ${esc(fmtDateShort(x.vence))}`}${x.status === 'aberta' ? ' · still open' : ''}`
-          : x.tipo === 'parcela' ? `installment ${x.i} of ${x.n} · ${esc(fmtDateShort(x.vence))}${x.daMeta ? ' · from savings' : ''}`
-          : x.porVez ? `diária ${x.pagas + 1} of ${x.vezes}${x.vence ? ` · ${esc(fmtDateShort(x.vence))}` : ''}`
-          : x.ref ? `diárias of ${esc(fmtMonthShort(x.ref))} · due ${esc(fmtDateShort(x.vence))}`
-          : `due ${esc(fmtDateShort(x.vence))}`;
+          ? `fatura · ${x.status === 'atrasada' ? '<span class="bad">atrasada</span>' : `vence ${esc(fmtDateShort(x.vence))}`}${x.status === 'aberta' ? ' · ainda aberta' : ''}`
+          : x.tipo === 'parcela' ? `parcela ${x.i} de ${x.n} · ${esc(fmtDateShort(x.vence))}${x.daMeta ? ' · da reserva' : ''}`
+          : x.porVez ? `diária ${x.pagas + 1} de ${x.vezes}${x.vence ? ` · ${esc(fmtDateShort(x.vence))}` : ''}`
+          : x.ref ? `diárias de ${esc(fmtMonthShort(x.ref))} · vence ${esc(fmtDateShort(x.vence))}`
+          : `vence ${esc(fmtDateShort(x.vence))}`;
         if (x.tipo === 'parcela') return `<div class="item"><button class="grow" data-act="edit" data-id="${x.id}" style="border:0;background:none;text-align:left;padding:0"><div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button><div class="amt">${money(x.valor)}</div><span class="tag">auto</span></div>`;
         return `<div class="item">
           <button class="grow" data-act="${x.tipo === 'fatura' ? 'pagarfatura' : 'pagar'}" data-id="${x.id}" ${x.tipo === 'fatura' ? `data-vence="${x.vence}"` : ''} style="border:0;background:none;text-align:left;padding:0">
             <div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button>
           <div class="amt">${x.varia ? '~' : ''}${money(x.valor)}</div>
-          ${x.varia ? `<button class="btn small" data-act="pagar" data-id="${x.id}">Paid</button>` : `<button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paid</button>`}
+          ${x.varia ? `<button class="btn small" data-act="pagar" data-id="${x.id}">Paguei</button>` : `<button class="btn small" data-act="paguei" data-k="${x.tipo}" data-id="${x.id}" data-v="${x.valor}" ${x.vence ? `data-vence="${x.vence}"` : ''}>Paguei</button>`}
         </div>`;
       }).join('')}</div>
-      ${temFatura ? '<div class="hint" style="margin-top:8px">Card bills due this month are already in the Total. Paying one moves it from still to pay to spent.</div>' : ''}
-      ${ap.some(x => x.tipo === 'parcela') ? '<div class="hint" style="margin-top:8px">Installments off the card leave on their own date (auto), no need to tap Paid.</div>' : ''}
+      ${temFatura ? '<div class="hint" style="margin-top:8px">As faturas que vencem este mês já estão no total. Ao pagar, elas saem de "a pagar" e vão para "gastos".</div>' : ''}
+      ${ap.some(x => x.tipo === 'parcela') ? '<div class="hint" style="margin-top:8px">Parcelas fora do cartão saem sozinhas na data (auto), não precisa tocar em Paguei.</div>' : ''}
     </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
@@ -186,50 +183,50 @@ export function inicio(ctx) {
   const dTeto = C.diagnostico(D.settings().diagnosticoInicio, hoje);
   if (p === 'mes' && tetoV > 0 && (!dTeto || dTeto.concluido)) {
     const t = C.tetoDoCartao(ix, hoje, tetoV);
-    if (t.alerta) avisos.push(notice(t.alerta === 'passou' ? `<b>Card ceiling passed</b> by ${money(-t.livre)}: the next bill is already ${money(t.total)}.` : `<b>Card ceiling at ${esc(fmtPct(t.pct))}</b>: ${money(t.livre)} left until the bill closes.`, { ic: 'card', kind: t.alerta === 'passou' ? 'bad' : 'warn', act: 'go', data: 'data-to="#/cartoes"' }));
+    if (t.alerta) avisos.push(notice(t.alerta === 'passou' ? `<b>Passou do teto do cartão</b> em ${money(-t.livre)}: a próxima fatura já está em ${money(t.total)}.` : `<b>Teto do cartão em ${esc(fmtPct(t.pct))}</b>: ainda cabem ${money(t.livre)} até a fatura fechar.`, { ic: 'card', kind: t.alerta === 'passou' ? 'bad' : 'warn', act: 'go', data: 'data-to="#/cartoes"' }));
   }
   const repetidos = p === 'mes' ? C.pagamentosRepetidos(ix, mes) : [];
-  if (repetidos.length) avisos.push(notice(`<b>${repetidos.length} card ${repetidos.length === 1 ? 'subscription' : 'subscriptions'} also marked paid</b> (${money(repetidos.reduce((a, l) => a + l.valor, 0))}). The card bill already pays them. <b>Tap to remove the duplicates.</b>`, { ic: 'alert', kind: 'warn', act: 'apagarrepetidos' }));
+  if (repetidos.length) avisos.push(notice(`<b>${repetidos.length} ${repetidos.length === 1 ? 'assinatura do cartão também marcada como paga' : 'assinaturas do cartão também marcadas como pagas'}</b> (${money(repetidos.reduce((a, l) => a + l.valor, 0))}). A fatura já paga. <b>Toque para tirar as repetidas.</b>`, { ic: 'alert', kind: 'warn', act: 'apagarrepetidos' }));
   const pend = C.pendentes(ix);
-  if (pend.length) avisos.push(notice(`<b>${pend.length} pending</b> to classify`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }));
-  for (const f of C.rendasDoMes(ix, mes).pendentes) avisos.push(notice(`Freela of ${money(f.valor)}: <b>save it now?</b>`, { ic: 'sprout', kind: 'good', act: 'freela', data: `data-id="${f.id}"` }));
+  if (pend.length) avisos.push(notice(`<b>${pend.length} ${pend.length === 1 ? 'pendente' : 'pendentes'}</b> para classificar`, { ic: 'inbox', act: 'go', data: 'data-to="#/pendentes"' }));
+  for (const f of C.rendasDoMes(ix, mes).pendentes) avisos.push(notice(`Freela de ${money(f.valor)}: <b>guardar agora?</b>`, { ic: 'sprout', kind: 'good', act: 'freela', data: `data-id="${f.id}"` }));
   const ult = D.settings().ultimaAtividade;
-  if (ult && Date.now() - Date.parse(ult) > 3 * 86400000) avisos.push(notice('Nothing recorded for 3 days. <b>Did you log everything?</b>', { ic: 'clock', act: 'add' }));
+  if (ult && Date.now() - Date.parse(ult) > 3 * 86400000) avisos.push(notice('Nada registrado há 3 dias. <b>Anotou tudo?</b>', { ic: 'clock', act: 'add' }));
 
   let diagCard = '';
   if (d && !d.concluido) {
     diagCard = `<button class="card diag" data-act="go" data-to="#/diagnostico">
-      <div class="row between"><span class="step">Diagnosis month</span>${icon('right', 'chev')}</div>
-      <div class="h3" style="margin:4px 0 10px">Day ${d.dia} of ${d.dias}</div>
+      <div class="row between"><span class="step">Mês de diagnóstico</span>${icon('right', 'chev')}</div>
+      <div class="h3" style="margin:4px 0 10px">Dia ${d.dia} de ${d.dias}</div>
       ${bar(d.dia, d.dias, { cls: 'x', lg: true })}
-      <div class="small ink2" style="margin-top:8px">Just record everything. No budget yet, no guilt.</div>
+      <div class="small ink2" style="margin-top:8px">Só registre tudo. Sem orçamento ainda, sem culpa.</div>
     </button>`;
   } else if (d && !orc) {
     diagCard = `<button class="card diag" data-act="go" data-to="#/diagnostico">
-      <div class="row between"><span class="step">Diagnosis ready</span>${icon('right', 'chev')}</div>
-      <div class="h3" style="margin:4px 0 6px">See where your money goes</div>
-      <div class="small ink2">Your budget suggestion is waiting, based on what really happened.</div>
+      <div class="row between"><span class="step">Diagnóstico pronto</span>${icon('right', 'chev')}</div>
+      <div class="h3" style="margin:4px 0 6px">Veja para onde seu dinheiro vai</div>
+      <div class="small ink2">Sua sugestão de orçamento está pronta, com base no que aconteceu de verdade.</div>
     </button>`;
   }
 
   const cobCard = cob.semBase
-    ? notice('Add your <b>salary</b> to check that it covers every fixed cost.', { ic: 'coins', act: 'base' })
+    ? notice('Coloque seu <b>salário</b> para ver se ele cobre todas as contas fixas.', { ic: 'coins', act: 'base' })
     : `<button class="card tight" data-act="go" data-to="#/diagnostico" style="width:100%;text-align:left">
-        <div class="row between"><b>Salary vs recurring costs</b><span class="tag ${cob.ok ? 'good' : 'bad'}">${cob.ok ? 'covered' : 'not covered'}</span></div>
+        <div class="row between"><b>Salário x contas que se repetem</b><span class="tag ${cob.ok ? 'good' : 'bad'}">${cob.ok ? 'cobre' : 'não cobre'}</span></div>
         <div style="margin:10px 0 6px">${bar(cob.recorrente, cob.base, { lg: true })}</div>
-        <div class="small ink2">Fixed bills and installments use <b>${esc(fmtPct(cob.pct))}</b> of your salary.${cob.usoFreela > 0 ? ` <span class="bad">${money(cob.usoFreela)} of freela money paid for daily life.</span>` : cob.freela > 0 ? ' Freela money is free to be saved.' : ''}</div>
+        <div class="small ink2">Contas fixas e parcelas usam <b>${esc(fmtPct(cob.pct))}</b> do salário.${cob.usoFreela > 0 ? ` <span class="bad">${money(cob.usoFreela)} do freela foi para o dia a dia.</span>` : cob.freela > 0 ? ' Freela money is free to be saved.' : ''}</div>
       </button>`;
 
   const html = `
     <div class="hello-row">
-      <div><h1 class="h1">Hi, ${esc(D.nome())} ${icon('sun')}</h1><div class="sub">Here's your financial overview</div></div>
+      <div><h1 class="h1">Oi, ${esc(D.nome())} ${icon('sun')}</h1><div class="sub">Seu resumo financeiro</div></div>
       <div class="row" style="gap:0">
         <button class="icon-btn" data-act="ocultar" aria-label="${ocultar ? 'Show values' : 'Hide values'}">${icon(ocultar ? 'eyeoff' : 'eye')}</button>
-        <button class="icon-btn" data-act="go" data-to="#/ajustes" aria-label="Settings">${icon('gear')}</button>
+        <button class="icon-btn" data-act="go" data-to="#/ajustes" aria-label="Ajustes">${icon('gear')}</button>
       </div>
     </div>
     <div class="seg soft" style="margin-bottom:14px">
-      ${[['mes', 'This month'], ['ant', 'Last month'], ['ano', 'This year']].map(([k, l]) => `<button class="${p === k ? 'on' : ''}" data-act="periodo" data-v="${k}">${l}</button>`).join('')}
+      ${[['mes', 'Este mês'], ['ant', 'Mês passado'], ['ano', 'Este ano']].map(([k, l]) => `<button class="${p === k ? 'on' : ''}" data-act="periodo" data-v="${k}">${l}</button>`).join('')}
     </div>
     <div class="stack">
       ${sobraCard}
@@ -238,16 +235,16 @@ export function inicio(ctx) {
         const a = C.acompanhamentoDoMes(ix, mes, hoje);
         const totEsc = a.livreEscolhas + a.gastoEsc;
         const totEss = a.reservaEss + a.gastoEss;
-        const linha = (nome, g, t, cls) => `<div style="margin-top:10px"><div class="row between small"><b>${nome}</b><span class="num nowrap">${money(g, { short: true })} <span class="muted">of ${money(Math.max(0, t), { short: true })}</span></span></div>
+        const linha = (nome, g, t, cls) => `<div style="margin-top:10px"><div class="row between small"><b>${nome}</b><span class="num nowrap">${money(g, { short: true })} <span class="muted">de ${money(Math.max(0, t), { short: true })}</span></span></div>
           <div class="pbar ${cls}" style="margin:5px 0 0"><i style="width:${(t > 0 ? Math.min(100, Math.max(g > 0 ? 3 : 0, (g / t) * 100)) : 0).toFixed(1)}%"></i></div></div>`;
         const esc2 = a.gastoEsc > totEsc ? 'passou' : a.gastoEsc > totEsc * a.ritmo ? 'atencao' : '';
         return `<button class="card" data-act="go" data-to="#/acompanhar" style="width:100%;text-align:left">
-          <div class="card-title"><h3>Budget</h3><span class="link">See all</span></div>
-          ${a.resta < 0 ? `<div class="mid bad">Over by ${money(-a.resta)}</div><div class="small ink2">Only essentials for now.</div>`
-            : `<div class="small ink2">Free for choices</div><div class="mid ${a.livreEscolhas < 0 ? 'bad' : ''}">${money(a.livreEscolhas)}</div>
-              ${a.porDiaPode != null && a.livreEscolhas >= 0 ? `<div class="small"><b>${money(a.porDiaPode)} a day</b> <span class="ink2">for ${a.restam} ${a.restam === 1 ? 'day' : 'days'}</span></div>` : ''}`}
-          ${linha('Choices', a.gastoEsc, totEsc, esc2)}
-          ${totEss ? linha('Essentials', a.gastoEss, totEss, `ess ${a.gastoEss > totEss ? 'acima' : ''}`) : ''}
+          <div class="card-title"><h3>Orçamento</h3><span class="link">Ver tudo</span></div>
+          ${a.resta < 0 ? `<div class="mid bad">Passou ${money(-a.resta)}</div><div class="small ink2">Por enquanto, só o essencial.</div>`
+            : `<div class="small ink2">Livre para escolhas</div><div class="mid ${a.livreEscolhas < 0 ? 'bad' : ''}">${money(a.livreEscolhas)}</div>
+              ${a.porDiaPode != null && a.livreEscolhas >= 0 ? `<div class="small"><b>${money(a.porDiaPode)} por dia</b> <span class="ink2">nos ${a.restam} ${a.restam === 1 ? 'dia que falta' : 'dias que faltam'}</span></div>` : ''}`}
+          ${linha('Escolhas', a.gastoEsc, totEsc, esc2)}
+          ${totEss ? linha('Essenciais', a.gastoEss, totEss, `ess ${a.gastoEss > totEss ? 'acima' : ''}`) : ''}
         </button>`;
       })() : ''}
       ${aPagarCard}
@@ -255,36 +252,36 @@ export function inicio(ctx) {
       ${diagCard}
       <div class="card spend">
         <div>
-          <div class="lbl">Total spending</div>
+          <div class="lbl">Total gasto</div>
           <div class="big">${money(r.total)}</div>
           ${chg}
         </div>
         <div class="minibars" aria-hidden="true">${serie.map((v, i) => `<i class="${i === hl && p !== 'ano' ? 'hl' : ''}" style="height:${Math.max(4, Math.round((v / maxS) * 100))}%"></i>`).join('')}</div>
       </div>
       <div class="tiles3">
-        <div class="t3 inc"><div class="l">Income</div><div class="n">${money(r.renda, { short: true })}</div></div>
-        <div class="t3 exp"><div class="l">Expenses</div><div class="n">${money(r.total, { short: true })}</div></div>
-        <button class="t3 sav" data-act="guardar" style="border:0;text-align:left;font:inherit;color:inherit"><div class="l">Saved</div><div class="n">${money(r.guardado, { short: true })}</div></button>
+        <div class="t3 inc"><div class="l">Entradas</div><div class="n">${money(r.renda, { short: true })}</div></div>
+        <div class="t3 exp"><div class="l">Gastos</div><div class="n">${money(r.total, { short: true })}</div></div>
+        <button class="t3 sav" data-act="guardar" style="border:0;text-align:left;font:inherit;color:inherit"><div class="l">Guardado</div><div class="n">${money(r.guardado, { short: true })}</div></button>
       </div>
-      ${p === 'mes' && !r.guardado && sm.sobra > 0 && sm.salario > 0 ? notice(`Nothing saved yet this month. <b>Put some aside now?</b> Only what you move to savings or a goal counts as saved.`, { ic: 'sprout', kind: 'good', act: 'guardar' }) : ''}
+      ${p === 'mes' && !r.guardado && sm.sobra > 0 && sm.salario > 0 ? notice(`Nada guardado ainda este mês. <b>Separar um pouco agora?</b> Só conta como guardado o que vai para a poupança ou uma meta.`, { ic: 'sprout', kind: 'good', act: 'guardar' }) : ''}
       ${cobCard}
       ${fr.porCartao.length ? `<button class="card tight" data-act="go" data-to="#/cartoes" style="width:100%;text-align:left">
-        <div class="row between"><b>Card bills piled up</b>${fr.atrasado ? '<span class="tag bad">overdue</span>' : icon('right', 'chev')}</div>
+        <div class="row between"><b>Faturas acumuladas</b>${fr.atrasado ? '<span class="tag bad">atrasada</span>' : icon('right', 'chev')}</div>
         <div class="mid ${fr.atrasado ? 'bad' : ''}" style="margin:6px 0 2px">${money(fr.deve)}</div>
-        <div class="small ink2">${proxFat ? `Next: ${money(proxFat.falta)} on ${esc(proxFat.cartao.nome)}, due ${esc(fmtDate(proxFat.vence))}` : 'Nothing to pay right now.'}</div>
+        <div class="small ink2">${proxFat ? `Próxima: ${money(proxFat.falta)} no ${esc(proxFat.cartao.nome)}, vence ${esc(fmtDate(proxFat.vence))}` : 'Nada para pagar agora.'}</div>
       </button>` : ''}
       ${orc && p !== 'mes' ? `<button class="card tight" data-act="go" data-to="#/acompanhar" style="width:100%;text-align:left">
-        <div class="row between"><b>Budget for ${esc(monthEn(mes))}</b>${icon('right', 'chev')}</div>
+        <div class="row between"><b>Orçamento de ${esc(fmtMonth(mes))}</b>${icon('right', 'chev')}</div>
         <div style="margin:10px 0 6px">${bar(orc.gasto, orc.limite, { lg: true })}</div>
-        <div class="small ink2">${orc.resta >= 0 ? `${money(orc.resta)} left of ${money(orc.limite)}` : `<span class="bad">${money(-orc.resta)} over the budget</span>`}</div>
+        <div class="small ink2">${orc.resta >= 0 ? `resta ${money(orc.resta)} de ${money(orc.limite)}` : `<span class="bad">${money(-orc.resta)} acima do orçamento</span>`}</div>
       </button>` : ''}
       <div class="card">
-        <div class="card-title"><h3>Spending by category</h3><button class="link" data-act="go" data-to="#/diagnostico">See all</button></div>
-        ${sl.length ? `<div class="donut-wrap">${donut(sl, money(r.total, { short: true }), p === 'ano' ? 'this year' : p === 'ant' ? 'last month' : 'this month')}${legend(sl)}</div>` : emptyArt('No spending recorded yet. Tap + to add the first one.')}
+        <div class="card-title"><h3>Gastos por categoria</h3><button class="link" data-act="go" data-to="#/diagnostico">Ver tudo</button></div>
+        ${sl.length ? `<div class="donut-wrap">${donut(sl, money(r.total, { short: true }), p === 'ano' ? 'este ano' : p === 'ant' ? 'mês passado' : 'este mês')}${legend(sl)}</div>` : emptyArt('Nenhum gasto ainda. Toque no + para anotar o primeiro.')}
       </div>
       <div class="card">
-        <div class="card-title"><h3>Goals</h3><button class="link" data-act="go" data-to="#/metas">See all</button></div>
-        ${top.length ? `<div class="stack-sm">${top.map(x => goalCard(ix, x.m, mes, { compact: true })).join('')}</div>` : `<button class="btn outline small" data-act="novameta" style="width:100%">${icon('plus')} Add a goal</button>`}
+        <div class="card-title"><h3>Metas</h3><button class="link" data-act="go" data-to="#/metas">Ver tudo</button></div>
+        ${top.length ? `<div class="stack-sm">${top.map(x => goalCard(ix, x.m, mes, { compact: true })).join('')}</div>` : `<button class="btn outline small" data-act="novameta" style="width:100%">${icon('plus')} Criar uma meta</button>`}
       </div>
     </div>`;
   return { html };
@@ -1299,6 +1296,13 @@ export function ajustesScreen(ctx) {
   const html = `${topbar('Ajustes')}
     <div class="stack">
       <div class="card stack">
+        <h3 class="h3">Aparência</h3>
+        <div class="small ink2">Tema</div>
+        <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-v="${k}">${l}</button>`).join('')}</div>
+        <div class="kv"><span>Idioma</span><span>Português</span></div>
+        <label class="switch"><span>Abrir com valores escondidos</span><input type="checkbox" id="aj-ocultar" ${s.ocultarPadrao ? 'checked' : ''}></label>
+      </div>
+      <div class="card stack">
         <h3 class="h3">Você</h3>
         <div class="field"><label for="aj-nome">Nome</label><input class="input" id="aj-nome" maxlength="20" value="${esc(D.nome())}"></div>
         <button class="btn outline small" data-act="salvarnome">Salvar nome</button>
@@ -1314,11 +1318,6 @@ export function ajustesScreen(ctx) {
         <p class="small ink2" style="margin:0">Só apelidos. Nunca número de cartão ou conta.</p>
         <div class="list">${pagtos.map(p => `<button class="item" data-act="${p.tipo === 'credito' ? 'editcartao' : 'editpagto'}" data-id="${p.id}"><div class="icirc sm">${icon(p.tipo === 'pix' ? 'bolt' : p.tipo === 'dinheiro' ? 'coins' : 'card')}</div>
           <div class="grow"><div class="t">${esc(p.nome)}</div><div class="s">${esc({ credito: 'Crédito', debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro' }[p.tipo] || '')}${p.tipo === 'credito' ? (p.fechamento ? ` · fecha dia ${p.fechamento}, vence dia ${p.vencimento}` : ' · sem dias de fatura') : ''}</div></div>${icon('right', 'chev')}</button>`).join('')}</div>
-      </div>
-      <div class="card stack">
-        <h3 class="h3">Aparência</h3>
-        <label class="switch"><span>Abrir com valores escondidos</span><input type="checkbox" id="aj-ocultar" ${s.ocultarPadrao ? 'checked' : ''}></label>
-        <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-v="${k}">${l}</button>`).join('')}</div>
       </div>
       <div class="card stack">
         <h3 class="h3">Backup</h3>
