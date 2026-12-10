@@ -584,13 +584,15 @@ export function metaForm(ctx, editing = null) {
 // ---------------------------------------------------------------- fixed cost / subscription
 
 export function fixoForm(ctx, editing = null, preset = {}) {
-  const st = { catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)), cada: editing?.cada || 1, depois: editing ? !!(editing.depois || editing.fim) : true, fim: !!editing?.fim };
+  const st = { guardar: !!editing?.guardarAuto, metaId: editing?.metaId || null, catId: editing?.catId || preset.catId || null, anual: !!editing?.anual, assinatura: editing ? !!editing.assinatura : !!preset.assinatura, dias: new Set(editing?.diasSemana || []), diaria: !!(editing && C.porDiaria(editing)), cada: editing?.cada || 1, depois: editing ? !!(editing.depois || editing.fim) : true, fim: !!editing?.fim };
   const sheet = openSheet(`
     <div class="sheet-head"><h2 class="h3">${editing ? 'Editar conta fixa' : st.assinatura ? 'Nova assinatura' : 'Nova conta fixa'}</h2><button class="icon-btn" data-x aria-label="Fechar">${icon('x')}</button></div>
     <form class="stack" id="ff">
       <div class="field"><label for="ff-nome">Nome</label><input class="input" id="ff-nome" required maxlength="40" value="${esc(editing?.nome || preset.nome || '')}" placeholder="Aluguel, Spotify..."></div>
-      <div class="field"><span class="lbl">Categoria</span><div class="chips scroll" id="ff-cats"></div></div>
-      <label class="switch"><span>Por diária?<br><span class="hint">Faxineira, cozinheira: paga a cada vez, em dias da semana</span></span><input type="checkbox" id="ff-diaria" ${st.diaria ? 'checked' : ''}></label>
+      <label class="switch"><span>É para guardar (automático)?<br><span class="hint">Transferência que o banco faz sozinho todo mês para a poupança ou um cofrinho. Conta como guardado, não como gasto.</span></span><input type="checkbox" id="ff-guardar" ${st.guardar ? 'checked' : ''}></label>
+      <div class="field" id="ff-meta-f" ${st.guardar ? '' : 'hidden'}><span class="lbl">Vai para qual meta? <span class="muted">(opcional)</span></span><div class="chips" id="ff-metas"></div></div>
+      <div class="field" id="ff-cat-f" ${st.guardar ? 'hidden' : ''}><span class="lbl">Categoria</span><div class="chips scroll" id="ff-cats"></div></div>
+      <label class="switch" id="ff-diaria-l" ${st.guardar ? 'hidden' : ''}><span>Por diária?<br><span class="hint">Faxineira, cozinheira: paga a cada vez, em dias da semana</span></span><input type="checkbox" id="ff-diaria" ${st.diaria ? 'checked' : ''}></label>
       <div id="ff-dr" class="stack-sm" ${st.diaria ? '' : 'hidden'}>
         <div class="field"><span class="lbl">Em quais dias</span><div class="chips" id="ff-dias"></div></div>
         <div class="field"><span class="lbl">Com que frequência</span><div class="chips" id="ff-cada"></div></div>
@@ -605,7 +607,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
         <div class="field"><label for="ff-valor">Valor esperado</label>${moneyInput('ff-valor', editing?.valorPrevisto ?? preset.valor ?? null, { big: false })}</div>
         <div class="field"><label for="ff-dia">Dia do vencimento</label><input class="input" id="ff-dia" inputmode="numeric" value="${editing?.diaVenc || preset.dia || ''}" placeholder="10"></div>
       </div>
-      <label class="switch"><span>É uma assinatura?<br><span class="hint">Streaming, apps, nuvem, clube...</span></span><input type="checkbox" id="ff-ass" ${st.assinatura ? 'checked' : ''}></label>
+      <label class="switch" id="ff-ass-l" ${st.guardar ? 'hidden' : ''}><span>É uma assinatura?<br><span class="hint">Streaming, apps, nuvem, clube...</span></span><input type="checkbox" id="ff-ass" ${st.assinatura ? 'checked' : ''}></label>
       <div class="field"><label for="ff-desde">Começa em (mês)</label><input class="input" type="month" id="ff-desde" value="${esc(editing?.desde || preset.desde || thisMonth())}"><span class="hint">O primeiro mês em que esta conta conta. Meses antes dele ficam sem ela.</span></div>
       <label class="switch" id="ff-anual-l" ${st.diaria ? 'hidden' : ''}><span>Anual (IPVA, seguro...)<br><span class="hint">Vira uma provisão de 1/12 por mês</span></span><input type="checkbox" id="ff-anual" ${st.anual ? 'checked' : ''}></label>
       <div class="field" id="ff-mv" ${st.anual ? '' : 'hidden'}><label for="ff-mes">Mês do vencimento (1 a 12)</label><input class="input" id="ff-mes" inputmode="numeric" value="${editing?.mesVenc || ''}"></div>
@@ -620,6 +622,21 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     $('#ff-cats', sheet).innerHTML = chips(cats.map(c => ({ id: c.id, nome: c.nome, ic: c.icone })), st.catId, 'cat');
   };
   renderCats();
+  const renderMetas = () => {
+    const metas = (D.ix().meta || []).filter(m => !m.arquivada);
+    $('#ff-metas', sheet).innerHTML = chips([{ id: '', nome: 'Nenhuma' }, ...metas.map(m => ({ id: m.id, nome: m.nome }))], st.metaId || '', 'meta');
+  };
+  renderMetas();
+  // automatic savings: no category, no diária, no subscription, no yearly bill
+  const modoGuardar = () => {
+    for (const id of ['#ff-cat-f', '#ff-diaria-l', '#ff-ass-l', '#ff-anual-l', '#ff-varia-l']) $(id, sheet).hidden = st.guardar || (st.diaria && (id === '#ff-anual-l' || id === '#ff-varia-l'));
+    $('#ff-meta-f', sheet).hidden = !st.guardar;
+    if (st.guardar) {
+      st.diaria = false; $('#ff-diaria', sheet).checked = false; $('#ff-dr', sheet).hidden = true; $('#ff-norm', sheet).hidden = false;
+      st.anual = false; $('#ff-anual', sheet).checked = false; $('#ff-mv', sheet).hidden = true;
+    }
+  };
+  $('#ff-guardar', sheet).addEventListener('change', (e) => { st.guardar = e.target.checked; modoGuardar(); });
   const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const DIAS_PL = ['domingos', 'segundas', 'terças', 'quartas', 'quintas', 'sextas', 'sábados'];
   const renderDias = () => {
@@ -662,6 +679,7 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     if (b.dataset.cada) { st.cada = Number(b.dataset.cada); renderDias(); return; }
     if (b.dataset.dow) { const k = Number(b.dataset.dow); if (st.dias.has(k)) st.dias.delete(k); else st.dias.add(k); renderDias(); return; }
     if (b.dataset.cat) { st.catId = b.dataset.cat; renderCats(); }
+    if (b.dataset.meta != null && b.closest('#ff-metas')) { st.metaId = b.dataset.meta || null; renderMetas(); }
     if ('del' in b.dataset) {
       if (await confirmSheet('Encerrar esta conta?', 'Ela sai dos fixos a partir deste mês. Os pagamentos antigos continuam.', { ok: 'Encerrar', danger: true })) {
         await D.save({ ...editing, ate: addMonths(thisMonth(), -1) });
@@ -683,12 +701,13 @@ export function fixoForm(ctx, editing = null, preset = {}) {
     const desde = /^\d{4}-\d{2}$/.test($('#ff-desde', sheet).value) ? $('#ff-desde', sheet).value : (editing?.desde || preset.desde || thisMonth());
     await D.save({
       ...resto,
-      desde, nome, catId: st.catId,
+      desde, nome, catId: st.guardar ? null : st.catId,
+      guardarAuto: st.guardar, metaId: st.guardar ? st.metaId : null,
       valorPrevisto: st.diaria ? vez : parseMoney($('#ff-valor', sheet).value) || 0,
       diaVenc: st.diaria ? (st.depois ? Math.min(31, Math.max(1, parseInt($('#ff-diapg', sheet).value, 10) || 5)) : 1) : Math.min(31, Math.max(1, parseInt($('#ff-dia', sheet).value, 10) || 1)),
       ...(st.diaria ? { diasSemana: [...st.dias].sort(), valorVez: vez, ...(st.cada === 2 ? { cada: 2, primeira: prim } : {}), ...(st.fim ? { fim: true } : st.depois ? { depois: true } : {}) } : {}),
-      assinatura: $('#ff-ass', sheet).checked,
-      varia: !st.diaria && $('#ff-varia', sheet).checked,
+      assinatura: !st.guardar && $('#ff-ass', sheet).checked,
+      varia: !st.diaria && !st.guardar && $('#ff-varia', sheet).checked,
       anual: st.anual, mesVenc: st.anual ? Math.min(12, Math.max(1, parseInt($('#ff-mes', sheet).value, 10) || 1)) : null,
     });
     closeSheet();

@@ -558,6 +558,27 @@ test('money already in the account before the salary counts in what I have, neve
   assert.equal(C.paraODiaADia(ix, '2026-09', '2026-09-05').saldoAntes, 53836);
 });
 
+test('automatic savings: money I cannot spend, saved (not spent) on its day', () => {
+  const { recs } = eu();
+  const antes = C.sobraDoMes(C.index(recs), '2026-09', '2026-09-05');
+  const auto = rec('fixo', { nome: 'Poupança', valorPrevisto: 50000, diaVenc: 10, guardarAuto: true, desde: '2026-01' });
+  recs.push(auto);
+  let ix = C.index(recs);
+  let s = C.sobraDoMes(ix, '2026-09', '2026-09-05');
+  assert.equal(antes.sobra - s.sobra, 50000, 'before its day: still to save, already out of what I can spend');
+  assert.equal(s.gastos, antes.gastos, 'not spending');
+  assert.ok(C.aPagarDoMes(ix, '2026-09', '2026-09-05').some(x => x.tipo === 'guardar'));
+  assert.ok(!C.fixosDoMes(ix, '2026-09').itens.some(i => i.fixo.id === auto.id), 'not a fixed cost');
+  assert.equal(C.paraODiaADia(ix, '2026-09', '2026-09-05').livre, C.paraODiaADia(C.index(recs.slice(0, -1)), '2026-09', '2026-09-05').livre - 50000);
+  recs.push(lanc({ tipo: 'invest', valor: 50000, data: '2026-09-10', fixoId: auto.id }));
+  ix = C.index(recs);
+  s = C.sobraDoMes(ix, '2026-09', '2026-09-12');
+  assert.equal(s.guardado, 50000);
+  assert.equal(s.guardarAVir, 0);
+  assert.equal(antes.sobra - s.sobra, 50000, 'once done: saved, same money out');
+  assert.ok(!C.aPagarDoMes(ix, '2026-09', '2026-09-12').some(x => x.tipo === 'guardar'));
+});
+
 test('a fixed bill marked as coming on the card is not counted apart from the bill', () => {
   const { recs, aluguel } = eu();
   recs.push({ id: 'cc', kind: 'pagto', tipo: 'credito', nome: 'Cartão', fechamento: 26, vencimento: 2 });

@@ -160,6 +160,7 @@ export function inicio(ctx) {
           : x.porVez ? `diária ${x.pagas + 1} de ${x.vezes}${x.vence ? ` · ${esc(fmtDateShort(x.vence))}` : ''}`
           : x.ref ? `diárias de ${esc(fmtMonthShort(x.ref))} · vence ${esc(fmtDateShort(x.vence))}`
           : `vence ${esc(fmtDateShort(x.vence))}`;
+        if (x.tipo === 'guardar') return `<div class="item"><button class="grow" data-act="editfixo" data-id="${x.id}" style="border:0;background:none;text-align:left;padding:0"><div class="t">${esc(x.nome)}</div><div class="s">guardar · ${esc(fmtDateShort(x.vence))}</div></button><div class="amt">${money(x.valor)}</div><span class="tag good">auto</span></div>`;
         if (x.tipo === 'parcela') return `<div class="item"><button class="grow" data-act="edit" data-id="${x.id}" style="border:0;background:none;text-align:left;padding:0"><div class="t">${esc(x.nome)}</div><div class="s">${sub}</div></button><div class="amt">${money(x.valor)}</div><span class="tag">auto</span></div>`;
         return `<div class="item">
           <button class="grow" data-act="${x.tipo === 'fatura' ? 'pagarfatura' : 'pagar'}" data-id="${x.id}" ${x.tipo === 'fatura' ? `data-vence="${x.vence}"` : ''} style="border:0;background:none;text-align:left;padding:0">
@@ -169,7 +170,7 @@ export function inicio(ctx) {
         </div>`;
       }).join('')}</div>
       ${temFatura ? '<div class="hint" style="margin-top:8px">As faturas que vencem este mês já estão no total. Ao pagar, elas saem de "a pagar" e vão para "gastos".</div>' : ''}
-      ${ap.some(x => x.tipo === 'parcela') ? '<div class="hint" style="margin-top:8px">Parcelas fora do cartão saem sozinhas na data (auto), não precisa tocar em Paguei.</div>' : ''}
+      ${ap.some(x => x.tipo === 'parcela' || x.tipo === 'guardar') ? '<div class="hint" style="margin-top:8px">O que tem "auto" sai sozinho na data: parcelas fora do cartão e o guardar automático (esse vira guardado no dia). Não precisa tocar em Paguei.</div>' : ''}
     </div>`;
   const d = diagPeriodo(hoje);
   const orc = C.orcamentoDoMes(ix, mes, hoje);
@@ -818,7 +819,8 @@ export function orcamentoScreen(ctx) {
         ${dd.fixosItens.length ? `<div class="orc-fixos">${dd.fixosItens.slice().sort((a, b) => a.noCartao - b.noCartao || b.valor - a.valor).map(i => `<div class="orc-fx ${i.noCartao ? 'fora' : ''}"><span class="ellipsis">${esc(i.fixo.nome)}</span><span class="num">${money(i.valor, { short: true })}</span>${i.noCartao && !i.marcado ? '<span class="tag">no cartão</span>' : `<button class="tag ${i.noCartao ? '' : 'warn'}" data-act="fixocartao" data-id="${i.fixo.id}">${i.noCartao ? 'no cartão ✓' : 'vem no cartão?'}</button>`}</div>`).join('')}
           <div class="hint" style="margin-top:6px">Toque em "vem no cartão?" nas contas que já estão na fatura, para não contar duas vezes.</div></div>` : ''}
         ${dd.parcelas ? `<div class="kv"><span>Parcelas fora do cartão</span><span class="num nowrap">−&nbsp;${money(dd.parcelas)}</span></div>` : ''}
-        <div class="kv"><span>Guardar este mês</span><span class="money-mini">−&nbsp;R$ <input class="num" id="orc-guardar" data-money inputmode="numeric" value="${esc(fmtMoneyPlain(ed.guardar || 0))}" aria-label="Quanto guardar este mês"></span></div>
+        ${dd.guardarAuto ? `<div class="kv"><span>Guardar automático <button class="link" data-act="go" data-to="#/fixos">ver</button></span><span class="num nowrap">−&nbsp;${money(dd.guardarAuto)}</span></div>` : ''}
+        <div class="kv"><span>${dd.guardarAuto ? 'Guardar a mais este mês' : 'Guardar este mês'}</span><span class="money-mini">−&nbsp;R$ <input class="num" id="orc-guardar" data-money inputmode="numeric" value="${esc(fmtMoneyPlain(ed.guardar || 0))}" aria-label="Quanto guardar este mês"></span></div>
         <div class="kv total"><span>Para gastar no dia a dia</span><span id="orc-pote" class="${pote < 0 ? 'bad' : ''}">${money(pote)}</span></div>
         <p class="hint" style="margin:8px 0 0">As parcelas já estão dentro da fatura. O que você comprar no cartão a partir de agora entra na fatura do mês que vem.</p>
       </div>
@@ -931,7 +933,7 @@ function acompanharMes(ctx) {
       ${a.resta >= 0 ? `<div class="track-soma">Resta no mês <b>${money(a.resta)}</b> (igual à Início) = essenciais ${money(a.reservaEss, { short: true })} + escolhas ${money(Math.max(0, a.livreEscolhas), { short: true })}</div>` : ''}
       ${a.pontuais ? `<div class="small ink2" style="margin-top:6px">Inclui ${money(a.pontuais)} de gastos pontuais (${a.pontuaisItens.map(i => esc(i.obs || cm.get(i.catId)?.nome || '')).join(', ')}).</div>` : ''}
       ${a.noCartao ? `<div class="small ink2" style="margin-top:4px">${money(a.noCartao)} no cartão este mês: saem na próxima fatura, não daqui.</div>` : ''}
-      ${a.guardarPlano > a.guardado ? `<div class="small ink2" style="margin-top:4px">Os ${money(a.guardarPlano - a.guardado)} que você ainda vai guardar já estão fora daqui.</div>` : ''}
+      ${a.guardarFalta > 0 ? `<div class="small ink2" style="margin-top:4px">Os ${money(a.guardarFalta)} que você ainda vai guardar já estão fora daqui.</div>` : ''}
       ${temPlano ? '' : '<button class="link" data-act="go" data-to="#/orcamento" style="margin-top:6px">Monte o orçamento para ver cada categoria</button>'}
       ${atual && a.pendentes ? `<button class="notice warn" data-act="go" data-to="#/pendentes" style="width:100%;text-align:left;margin-top:8px">${icon('inbox')} <span><b>${a.pendentes} ${a.pendentes === 1 ? 'compra' : 'compras'} em Pendentes</b> ainda não ${a.pendentes === 1 ? 'entra' : 'entram'} aqui. Toque para classificar.</span></button>` : ''}
       ${atual ? '<div class="hint" style="margin-top:6px">Conta o que já saiu da conta (Pix, débito, dinheiro). Barra amarela: gastando mais rápido que o mês; vermelha: passou.</div>' : ''}
@@ -994,11 +996,12 @@ function acompanharMes(ctx) {
     </div>`;
 
   // 4. savings, 5. the bills of the month, 6. the next card bill
-  const guardarCard = a.guardarPlano || a.guardado ? `<div class="card">
+  const metaGuardar = a.guardarPlano + a.guardarAuto;
+  const guardarCard = metaGuardar || a.guardado ? `<div class="card">
       <div class="card-title"><h3>Guardar</h3><button class="link" data-act="go" data-to="#/metas">Metas</button></div>
-      <div class="row between"><span class="small ink2">Guardei</span><span class="num"><b>${money(a.guardado)}</b>${a.guardarPlano ? `<span class="muted"> de ${money(a.guardarPlano)}</span>` : ''}</span></div>
-      <div class="pbar ess" style="margin:6px 0 2px"><i style="width:${(a.guardarPlano ? pctDe(a.guardado, a.guardarPlano) : 100).toFixed(1)}%"></i></div>
-      <div class="small ink2">${a.guardarPlano ? (a.guardado >= a.guardarPlano ? '<span class="good">Meta do mês cumprida.</span>' : `Faltam ${money(a.guardarPlano - a.guardado)} para o que você planejou.`) : 'Sem valor planejado no orçamento.'}</div>
+      <div class="row between"><span class="small ink2">Guardei</span><span class="num"><b>${money(a.guardado)}</b>${metaGuardar ? `<span class="muted"> de ${money(metaGuardar)}</span>` : ''}</span></div>
+      <div class="pbar ess" style="margin:6px 0 2px"><i style="width:${(metaGuardar ? pctDe(a.guardado, metaGuardar) : 100).toFixed(1)}%"></i></div>
+      <div class="small ink2">${metaGuardar ? (a.guardado >= metaGuardar ? '<span class="good">Meta do mês cumprida.</span>' : `Faltam ${money(metaGuardar - a.guardado)} para o que você planejou${a.guardarAuto ? ` (${money(a.guardarAuto)} automático)` : ''}.`) : 'Sem valor planejado no orçamento.'}</div>
     </div>` : '';
   const totC = a.contas.pagas + a.contas.faltam;
   const contasCard = totC ? `<div class="card">
@@ -1185,6 +1188,12 @@ export function fixosScreen(ctx) {
   const base = C.baseDe(ix, mes);
   const pagos = fx.itens.filter(i => i.pago && !i.anual).length;
   const mensais = fx.itens.filter(i => !i.anual).length;
+  const autos = C.guardarAutoDoMes(ix, mes);
+  const autoCard = autos.length ? `<div class="card">
+      <div class="card-title"><h3>Guardar automático</h3><span class="small ink2">${money(autos.reduce((t, x) => t + x.valor, 0))}</span></div>
+      <div class="list">${autos.map(x => `<button class="item" data-act="editfixo" data-id="${x.fixo.id}"><div class="icirc sm ic-c1">${icon('sprout')}</div><div class="grow"><div class="t">${esc(x.fixo.nome)}</div><div class="s">${x.feito ? `guardado em ${esc(fmtDateShort(x.lanc.data))}` : `guarda sozinho em ${esc(fmtDateShort(x.data))}`}${x.fixo.metaId ? ` · ${esc(D.get(x.fixo.metaId)?.nome || 'meta')}` : ''}</div></div><div class="amt">${money(x.valor)}</div>${x.feito ? `<span class="tag good">${icon('check')}</span>` : '<span class="tag">auto</span>'}</button>`).join('')}</div>
+      <div class="hint" style="margin-top:6px">Não conta como gasto: no dia, vira guardado sozinho.</div>
+    </div>` : '';
   const html = `${topbar('Contas fixas e assinaturas')}
     ${monthPicker(mes)}
     <div class="stack">
@@ -1220,6 +1229,7 @@ export function fixosScreen(ctx) {
         ${base > 0 ? `<div class="row between small" style="margin-top:4px"><span class="ink2">do salário</span><span class="${fx.total > base ? 'bad' : ''}">${pct(Math.round((fx.total * TOTAL_BPS) / base))}</span></div>` : ''}
         <div class="btns" style="margin-top:6px"><button class="link" data-act="novofixo">${icon('plus')} Conta fixa</button><button class="link" data-act="novaassinatura">${icon('plus')} Assinatura</button></div>
       </div>
+      ${autoCard}
       ${(() => {
         // bills that do not count this month (ended, cancelled, or starting later) and charges marked "não é assinatura"
         const fora = (ix.fixo || []).filter(f => !f.arquivado && ((f.ate && f.ate < mes) || (f.desde && f.desde > mes)));
