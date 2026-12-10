@@ -254,6 +254,17 @@ export function parcelasAPagar(ix, mes, extra = null) {
 
 export const fixosAtivos = (ix, mes) => list(ix, 'fixo').filter(f => fixoAtivo(f, mes));
 
+// Automatic savings (a transfer the bank does by itself every month): like a
+// fixed bill it is money that cannot be spent, but it is saved, not spent.
+// On its day the app records it on its own (tipo invest, or aporte to a goal).
+export function guardarAutoDoMes(ix, mes) {
+  const feitos = lancsDoMes(ix, mes).filter(l => (l.tipo === 'invest' || l.tipo === 'aporte') && l.fixoId);
+  return fixosAtivos(ix, mes).filter(f => f.guardarAuto).map(f => {
+    const lanc = feitos.find(l => l.fixoId === f.id) || null;
+    return { fixo: f, data: diaDoMes(mes, f.diaVenc || 1), valor: lanc ? lanc.valor : (f.valorPrevisto || 0), feito: !!lanc, lanc };
+  });
+}
+
 // Fixed costs of a month: the real amount once a bill is entered, else the
 // expected one. Yearly costs (IPVA, seguro) are spread as a monthly provisão.
 // Diária dates in a month: given weekdays (0 = Sunday ... 6 = Saturday), every
@@ -332,7 +343,7 @@ export function pagamentosRepetidos(ix, mes) {
 
 export function fixosDoMes(ix, mes) {
   const lancs = lancsDoMes(ix, mes).filter(l => l.tipo === 'fixa');
-  const fixos = fixosAtivos(ix, mes);
+  const fixos = fixosAtivos(ix, mes).filter(f => !f.guardarAuto);
   // a bill charged on the card (a subscription in the imported bill) is
   // already paid by it: link it by name, never ask to pay it again
   const soltos = lancsDoMes(ix, mes).filter(l => l.tipo === 'gasto' && !l.fixoId && l.valor > 0);
@@ -663,14 +674,17 @@ export function sobraDoMes(ix, mes, hoje) {
   // what I put aside from the salary is no longer there to spend (freela savings never came from it)
   const guardado = sum(list(ix, 'lanc').filter(l => !l.pendente && !l.voluntario && !l.inicial && (l.tipo === 'invest' || l.tipo === 'aporte') && l.data >= de && l.data <= ate));
   const gastos = foraDoCartao + faturasPagas;
-  const aVir = aVirFixos + parcAVir + faturasAPagar;
+  const autos = guardarAutoDoMes(ix, mes);
+  const guardarAVir = sum(autos.filter(x => !x.feito), x => x.valor);
+  const guardadoAuto = sum(autos.filter(x => x.feito), x => x.valor);
+  const aVir = aVirFixos + parcAVir + faturasAPagar + guardarAVir;
   const total = gastos + aVir;
   const usado = total + guardado;
   return {
     // what I have now (came in − went out), and what is left once the bills still to come are paid
     salario, recebido: rendas.base > 0, saldoAntes: rendas.saldoAntes, gastos, aVir, total, guardado,
     tenho: salario + rendas.saldoAntes - gastos - guardado, sobra: salario + rendas.saldoAntes - usado,
-    faturasPagas, faturasAPagar, noCartao, daReserva,
+    faturasPagas, faturasAPagar, noCartao, daReserva, guardarAVir, guardadoAuto, guardarAuto: guardarAVir + guardadoAuto,
     pct: salario > 0 ? Math.round((usado * TOTAL_BPS) / salario) : null,
     freela: rendas.freela, reembolso: rendas.reembolso,
   };
@@ -691,7 +705,7 @@ export function paraODiaADia(ix, mes, hoje) {
   const fixos = sum(fixosItens.filter(i => !i.noCartao), i => i.valor);
   const parcelas = sum(gastosEntre(ix, de, ate).filter(i => i.grupo === 'parcela' && !ids.has(i.pagto) && !i.daMeta));
   const faturas = s.faturasPagas + s.faturasAPagar;
-  return { salario: s.salario, saldoAntes: s.saldoAntes, faturas, faturasPagas: s.faturasPagas, fixos, fixosItens, parcelas, livre: s.salario + s.saldoAntes - faturas - fixos - parcelas };
+  return { salario: s.salario, saldoAntes: s.saldoAntes, faturas, faturasPagas: s.faturasPagas, fixos, fixosItens, parcelas, guardarAuto: s.guardarAuto, livre: s.salario + s.saldoAntes - faturas - fixos - parcelas - s.guardarAuto };
 }
 
 // Everything still to pay this month, in one list: fixed bills (and diárias)
@@ -717,6 +731,8 @@ export function aPagarDoMes(ix, mes, hoje) {
       out.push({ tipo: 'fatura', id: c.id, nome: c.nome, vence: f.vence, valor: f.falta, falta: f.falta, status: f.status, cartao: c });
     }
   }
+  // automatic savings still to happen this month (recorded on their own on the day)
+  for (const x of guardarAutoDoMes(ix, mes)) if (!x.feito) out.push({ tipo: 'guardar', id: x.fixo.id, nome: x.fixo.nome, vence: x.data, valor: x.valor, falta: x.valor });
   // installments off the card (debit, boleto) still to come this month: they leave on their own date
   const ids = new Set(cartoes(ix).map(c => c.id));
   const cm = catMap(ix);
@@ -830,7 +846,8 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   const idsC = new Set(cartoes(ix).map(c => c.id));
   const caixa = gastosEntre(ix, de, ate).filter(i => i.grupo === 'variavel' && !idsC.has(i.pagto) && !i.daMeta && !i.reembolso);
   const gastoCaixa = sum(caixa);
-  const resta = s.sobra - Math.max(0, guardarPlano - s.guardado);
+  // the plan's "guardar" is on top of the automatic savings (those are in sobra already)
+  const resta = s.sobra - Math.max(0, guardarPlano - (s.guardado - s.guardadoAuto));
   const pote = resta + gastoCaixa;
   const dias = daysBetween(de, fim) + 1;
   const passados = Math.min(dias, daysBetween(de, ate) + 1);
@@ -896,7 +913,9 @@ export function acompanhamentoDoMes(ix, mes, hoje) {
   return {
     plano, pote, guardarPlano, gasto, resta, restam, porDiaPode, dias, passados, ritmo, serie, metaDia, cats,
     essenciais, reservaEss, livreEscolhas, limEss, gastoEss, gastoEsc, pendentes: pendentes(ix).length, pontuais, pontuaisItens,
-    guardado: s.guardado, contas: { pagas: contasPagas, faltam: s.aVir }, noCartao: s.noCartao,
+    guardado: s.guardado, guardarAuto: s.guardarAuto,
+    // still to save this month: the plan's extra not done yet + automatic ones not happened yet
+    guardarFalta: Math.max(0, guardarPlano - (s.guardado - s.guardadoAuto)) + s.guardarAVir, contas: { pagas: contasPagas, faltam: s.aVir }, noCartao: s.noCartao,
   };
 }
 

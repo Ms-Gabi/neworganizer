@@ -12,7 +12,7 @@ import * as B from './ui/bloqueio.js';
 import { importarSheet } from './ui/importar.js';
 import { conferirExtrato } from './ui/extrato.js';
 import { notaSheet } from './ui/nota.js';
-import { thisMonth, today, fmtDate, setDiaCiclo } from './core/dates.js';
+import { thisMonth, today, fmtDate, setDiaCiclo, mesDe, addMonths } from './core/dates.js';
 import { fmtMoneyPlain, parseMoney, parsePct } from './core/money.js';
 import { icon } from './ui/icons.js';
 import { onAct } from './ui/dom.js';
@@ -20,7 +20,7 @@ import { wireCharts } from './ui/chart.js';
 import { toast, confirmSheet, closeSheet, sheetOpen } from './ui/overlay.js';
 import { requestPersistence } from './store.js';
 
-const VERSION = '0.20.2';
+const VERSION = '0.21.0';
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 
@@ -417,6 +417,21 @@ function registerSW() {
 
 let pendingRender = false;
 
+// Automatic savings: on (or after) its day each month, record it as saved, as
+// the bank already did. Last month too, in case the app was not opened.
+async function registrarGuardarAuto() {
+  const hoje = today();
+  const ix = D.ix();
+  const recs = [];
+  for (const mes of [addMonths(mesDe(hoje), -1), mesDe(hoje)]) {
+    for (const x of C.guardarAutoDoMes(ix, mes)) {
+      if (x.feito || x.data > hoje || !(x.valor > 0)) continue;
+      recs.push({ kind: 'lanc', tipo: x.fixo.metaId ? 'aporte' : 'invest', ...(x.fixo.metaId ? { metaId: x.fixo.metaId } : {}), fixoId: x.fixo.id, valor: x.valor, data: x.data, obs: x.fixo.nome, pendente: false });
+    }
+  }
+  if (recs.length) await D.saveMany(recs);
+}
+
 (async function boot() {
   try {
     await D.load();
@@ -427,7 +442,7 @@ let pendingRender = false;
   setDiaCiclo(D.settings().diaSalario || 1);
   if (D.settings().ocultarPadrao) await D.saveSettings({ ocultar: true });
   ctx.temFace = await Lock.temFaceId();
-  if (D.settings().iniciado) await D.garantirGrupos();
+  if (D.settings().iniciado) { await D.garantirGrupos(); await registrarGuardarAuto(); }
   if (!D.settings().bloqueio?.ativo) Lock.desbloquear();
   applyTheme();
   renderNav();
@@ -453,6 +468,7 @@ let pendingRender = false;
     }
     if (Lock.aoVoltar(D.settings().bloqueio)) { closeSheet(true); render(); B.tentarFaceId(ctx, { silencioso: true }); }
     document.body.classList.remove('privado');
+    if (D.settings().iniciado) registrarGuardarAuto().catch(() => {});
     Sync.agendar(1500);
   });
   if (Lock.estaBloqueado(D.settings().bloqueio)) B.tentarFaceId(ctx, { silencioso: true });
