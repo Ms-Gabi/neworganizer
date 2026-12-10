@@ -9,3 +9,4 @@
 - Illustrations and icons: create them with the Canva connector (generate-image), not by hand-drawing SVG.
   Category art lives in `assets/art/cat/<icone>.png` (transparent PNG, style: hand-drawn dark teal
   marker outline with a soft pastel fill, like the sketches in `assets/art/sketch/`).
+- Publishing: GitHub Pages builds from `main` (repo Ms-Gabi/neworganizer). A merge done by Claude through the API does not start the Pages build, so open the PR and let the user tap Merge on GitHub.
